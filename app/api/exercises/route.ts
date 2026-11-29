@@ -71,8 +71,16 @@ function parseQuestions(qs: unknown[]): ExerciseQuestion[] {
   });
 }
 
+interface NotebookVocab {
+  word: string;
+  def?: string;
+  translation?: string;
+  context?: string;
+  type?: string;
+}
+
 export async function POST(req: Request) {
-  let body: { source?: string; previous?: { type: string; q: string; answer: string }[]; target?: string; translation?: string; ui?: string; level?: string };
+  let body: { source?: string; notebookVocab?: NotebookVocab[]; previous?: { type: string; q: string; answer: string }[]; target?: string; translation?: string; ui?: string; level?: string };
   try {
     body = await req.json();
   } catch {
@@ -84,6 +92,16 @@ export async function POST(req: Request) {
   const ui = (body.ui || "fr") as LangCode;
   const levelPhrase = levelToFr(body.level);
   const previous = Array.isArray(body.previous) ? body.previous.filter((p) => p && typeof p.q === "string") : [];
+  const notebookVocab = (Array.isArray(body.notebookVocab) ? body.notebookVocab : [])
+    .filter((v) => v && typeof v.word === "string" && v.word.trim())
+    .map((v) => ({
+      word: v.word.trim(),
+      def: typeof v.def === "string" ? v.def.trim() : "",
+      translation: typeof v.translation === "string" ? v.translation.trim() : "",
+      context: typeof v.context === "string" ? v.context.trim() : "",
+      type: typeof v.type === "string" ? v.type : "",
+    }))
+    .slice(0, 50);
 
   if (!source) return NextResponse.json({ error: apiMessage(target, "source_missing") }, { status: 400 });
 
@@ -91,8 +109,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ questions: [], fallback: true });
   }
 
-  const prevText = previous.length
-    ? `\n\nExercices DÉJÀ générés (à ne JAMAIS répéter) — utilise des mots et points de langue STRICTEMENT différents :\n${previous.map((p, i) => `${i + 1}. [${p.type}] ${p.q} (réponse : ${p.answer})`).join("\n")}`
+  const previousText = previous.length
+    ? `\n\nDEJA GENERES (ne pas repeter) :\n${previous.map((p, i) => `${i + 1}. [${p.type}] ${p.q} (réponse : ${p.answer})`).join("\n")}`
+    : "";
+  const notebookText = notebookVocab.length
+    ? `\n\nCARNET — vocabulaire enregistré pour cette source, liste prioritaire :\n${notebookVocab.map((v, i) => `${i + 1}. ${v.word}${v.def ? ` — ${v.def}` : ""}${v.translation ? ` — ${v.translation}` : ""}${v.context ? ` — contexte : ${v.context}` : ""}`).join("\n")}`
     : "";
 
   try {
@@ -103,24 +124,23 @@ export async function POST(req: Request) {
         const raw = await aiChat([
           {
             role: "user",
-            content: `Voici un texte source ${inLang(target)} :
+            content: `TEXTE SOURCE ${inLang(target)} :
 """${source.slice(0, 5000)}"""
-${prevText}
+${previousText}${notebookText}
 
-        Crée 10 exercices de ${llmName(target)} langue étrangère, ${levelPhrase}, directement basés sur ce texte :
-PRINCIPE FONDAMENTAL : Tous les exercices doivent TESTER la connaissance de la ${llmName(target)}. Utilise des mots, expressions et structures GRAMMATICALES directement tirés du texte source. Les questions peuvent être posées en ${llmName(ui)} pour aider, mais le contenu à étudier (mots, phrases, concepts) doit toujours être en ${llmName(target)}.
-- 5 exercices de VOCABULAIRE (category="vocab")
-- 5 exercices de GRAMMAIRE (category="grammar")
+Crée 10 exercices de ${llmName(target)} langue étrangère, ${levelPhrase}. Réponds UNIQUEMENT en JSON : {"questions":[...]}.
 
-Varie les types autant que possible parmi : "qcm" (question à choix multiple), "fill" (texte à trous), "translation" (traduction), "sentence" (construction de phrase), "synonyms" (synonymes), "conjugation" (conjugaison), "reformulation" (réécrire la phrase dans un autre registre), "register" (identifier le registre : familier / courant / soutenu), "error_detection" (repérer l'erreur dans une phrase), "word_formation" (dériver un mot à partir d'une racine), "collocation" (choisir la collocation correcte).
-
-Règle de diversification STRICTE : Chaque fois que tu génères des exercices (chaque tour), chaque exercice doit cibler un point de langue DIFFÉRENT de TOUS les exercices précédents (ceux listés ci-dessus) ET du tour en cours. Ne JAMAIS répéter un mot, une expression, un temps verbal ou un point de grammaire déjà couvert. Explore des parties différentes du texte.
-
-Pour "qcm", "error_detection" et "collocation" : mets 3 à 4 options dans "options" et la réponse exacte dans "answer" (l'answer doit figurer exactement dans options). Pour tous les autres types : laisse "options" vide et mets la réponse modèle dans "answer".
-
-        Chaque exercice doit être exigeant (${levelPhrase}), avec une explication claire ${inLang(ui)} dans "explain".
-
-Réponds UNIQUEMENT en JSON : {"questions":[...]}`,
+RÈGLES :
+- 5 category="vocab" + 5 category="grammar".
+- Chaque exercice teste un point différent dans ${llmName(target)} ; ne jamais répéter un mot, une expression, un temps verbal ou un point de grammaire déjà couvert, dans les DEJA GENERES ou dans ce tour.
+- Contenu étudié toujours en ${llmName(target)} ; questions peuvent être en ${llmName(ui)} ; rien d'inventé.
+- Source : utiliser ses mots et sa grammaire pour vérifier sens, contexte et règle ; ajouter les mots/structures source nécessaires.
+- CARNET si non vide : choisir d'abord ses entrées non déjà couvertes ; les 5 vocab ciblent ces entrées ; les 5 grammaire les utilisent comme support si possible.
+- Regeneration si DEJA GENERES non vide : prioriser les entrées CARNET non couvertes, puis d'autres mots source ; ne pas revenir au même vocabulaire pour remplir 5+5.
+- Repli source seulement si CARNET vide, pas assez d'entrées non couvertes pour 5+5 sans doublon, entrée invalide/insuffisante en ${llmName(target)}, ou pas de règle grammaticale fiable ; ne pas remplacer CARNET par source pour varier.
+- Types variés : qcm, fill, translation, sentence, synonyms, conjugation, reformulation, register, error_detection, word_formation, collocation.
+- qcm/error_detection/collocation : 3-4 "options", "answer" exact dans options ; autres : "options"=[] ; "answer"=réponse modèle.
+- Chaque exercice exigeant (${levelPhrase}) ; "explain" clair en ${inLang(ui)}.`,
           },
         ], { maxTokens: 5000, responseSchema: RESPONSE_SCHEMA });
 

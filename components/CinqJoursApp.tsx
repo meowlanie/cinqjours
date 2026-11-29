@@ -2254,7 +2254,7 @@ function Flashcard({ idx, flipped, setFlipped, front, back, frontBg, backBg, pad
   );
 }
 
-function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCorrections, removeVocabByWord }: { vocab: { word: string; def: string; translation?: string; type?: string; sourceId?: string }[]; sourceText: string; addVocab: (e: { word: string; def: string; context?: string; type?: "vocab" | "phrase" | "correction" }) => void; currentSourceId: string | null; level: string; savedCorrections?: Set<string>; removeVocabByWord?: (word: string) => void; }) {
+function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCorrections, removeVocabByWord }: { vocab: { word: string; def: string; context?: string; translation?: string; type?: string; sourceId?: string; targetLang?: string }[]; sourceText: string; addVocab: (e: { word: string; def: string; context?: string; type?: "vocab" | "phrase" | "correction" }) => void; currentSourceId: string | null; level: string; savedCorrections?: Set<string>; removeVocabByWord?: (word: string) => void; }) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [generating, setGenerating] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -2343,10 +2343,15 @@ function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCo
     setEvaluations({});
     setFlipped(new Set());
     try {
+      const targetLang = getLangCodes().targetLang;
+      const notebookVocab = vocab
+        .filter((v) => v.word.trim() && v.type !== "correction" && v.sourceId === currentSourceId && (!v.targetLang || v.targetLang === targetLang))
+        .map((v) => ({ word: v.word.trim(), def: v.def.trim(), translation: v.translation?.trim(), context: v.context?.trim(), type: v.type }))
+        .slice(0, 50);
       const res = await fetch("/api/exercises", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: sourceText, previous: questions.map((q) => ({ type: q.type, q: q.q, answer: q.answer })), target: getLangCodes().targetLang, translation: getLangCodes().translationLang, ui: getUiLocale(), level }),
+        body: JSON.stringify({ source: sourceText, notebookVocab, previous: questions.map((q) => ({ type: q.type, q: q.q, answer: q.answer })), target: targetLang, translation: getLangCodes().translationLang, ui: getUiLocale(), level }),
       });
       if (requestId !== generateId.current) return;
       const data = await res.json().catch(() => ({}));
