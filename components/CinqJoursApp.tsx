@@ -2740,6 +2740,8 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
   const [topic, setTopic] = useState<string>("");
   const [topicLoading, setTopicLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [draftTopic, setDraftTopic] = useState("");
 
   const TOPIC_KEY = `cj-topic-writing-${resourceSegment(sourceId)}`;
 
@@ -2775,6 +2777,20 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
     setRegenerating(false);
   };
 
+  const saveOwnTopic = () => {
+    const trimmed = draftTopic.trim();
+    if (!trimmed) return;
+    setTopic(trimmed);
+    setDraftTopic("");
+    setEditingTopic(false);
+    try { writeLs(TOPIC_KEY, JSON.stringify({ sourceText, topic: trimmed })); } catch { /* ignore */ }
+  };
+
+  const deleteTopic = () => {
+    setTopic("");
+    try { window.localStorage.removeItem(TOPIC_KEY); } catch { /* ignore */ }
+  };
+
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(TOPIC_KEY);
@@ -2798,23 +2814,62 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
         <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">{t("v88", "Génération du sujet")}<LoadingDots /></p>
       ) : (
         sourceText.trim() && (
-          <p className="rounded-lg border-l-2 border-[#B08D57] bg-[#B08D5714] px-4 py-3 text-[15px] italic text-[var(--text)]">{topic || fallbackTopic}</p>
+          <div className="mt-3 flex items-start justify-between gap-3 rounded-lg border-l-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
+            <p className="text-[15px] italic leading-relaxed text-[var(--text)]">{topic || fallbackTopic}</p>
+          </div>
         )
       )}
       {!sourceText.trim() && (
         <ImportNotice suffix={t("v89", " — votre sujet de rédaction apparaîtra ici une fois la source importée.")} />
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <button
           onClick={() => generateTopic(true)}
           disabled={topicLoading || !sourceText.trim()}
           className="flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] transition hover:bg-[#B08D5728] disabled:opacity-40"
         >
           {regenerating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-          
           {t("v90", "Régénérer le sujet")}
         </button>
+        {topic && <button onClick={deleteTopic} className="text-[11px] text-[#B08D57] hover:text-[#7a5f30]">{t("v106", "Supprimer")}</button>}
+        {!topicLoading && !topic && (
+          <button
+            onClick={() => { setDraftTopic(""); setEditingTopic(true); }}
+            className="flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
+          >
+            <PenLine size={13} />
+            {t("v257", "Mon propre sujet")}
+          </button>
+        )}
       </div>
+      {editingTopic && (
+        <div className="mt-3 flex items-center gap-2">
+          <input
+            autoFocus
+            value={draftTopic}
+            onChange={(e) => setDraftTopic(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveOwnTopic();
+              if (e.key === "Escape") setEditingTopic(false);
+            }}
+            placeholder={t("v258", "Sujet…")}
+            className="min-w-0 flex-1 rounded-lg border border-[#B08D5744] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[#B08D57] focus:outline-none"
+          />
+          <button
+            onClick={saveOwnTopic}
+            disabled={!draftTopic.trim()}
+            className="flex items-center gap-1 rounded-full border border-[#5C7A5A44] bg-[#5C7A5A14] px-3 py-1.5 text-xs font-medium text-[#4a6b49] transition enabled:hover:bg-[#5C7A5A28] disabled:opacity-40"
+          >
+            <Check size={13} />
+          </button>
+          <button
+            onClick={() => setEditingTopic(false)}
+            className="flex items-center gap-1 rounded-full border border-[#B5432E44] bg-[#B5432E14] px-3 py-1.5 text-xs font-medium text-[#B5432E] transition hover:bg-[#B5432E28]"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       {selfMode ? (
         <SelfCorrectBox key={selfKey} segments={selfSegments} onDone={finishSelfCorrect} />
       ) : (
@@ -2913,6 +2968,8 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
   const [topic, setTopic] = useState<string>("");
   const [topicLoading, setTopicLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [draftTopic, setDraftTopic] = useState("");
 
   const TOPIC_KEY = `cj-topic-speaking-${resourceSegment(sourceId)}`;
 
@@ -2946,6 +3003,20 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
     }
     setTopicLoading(false);
     setRegenerating(false);
+  };
+
+  const saveOwnTopic = () => {
+    const trimmed = draftTopic.trim();
+    if (!trimmed) return;
+    setTopic(trimmed);
+    setDraftTopic("");
+    setEditingTopic(false);
+    try { writeLs(TOPIC_KEY, JSON.stringify({ sourceText, topic: trimmed })); } catch { /* ignore */ }
+  };
+
+  const deleteTopic = () => {
+    setTopic("");
+    try { window.localStorage.removeItem(TOPIC_KEY); } catch { /* ignore */ }
   };
 
   useEffect(() => {
@@ -2984,23 +3055,62 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
         <p className="flex items-center gap-1 text-sm text-[var(--text-muted)]">{t("v88", "Génération du sujet")}<LoadingDots /></p>
       ) : (
         sourceText.trim() && (
-          <p className="rounded-lg border-l-2 border-[#B08D57] bg-[#B08D5714] px-4 py-3 text-[15px] italic text-[var(--text)]">{topic || fallbackTopic}</p>
+          <div className="mt-3 flex items-start justify-between gap-3 rounded-lg border-l-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
+            <p className="text-[15px] italic leading-relaxed text-[var(--text)]">{topic || fallbackTopic}</p>
+          </div>
         )
       )}
       {!sourceText.trim() && (
         <ImportNotice suffix={t("v94", " — votre sujet d'expression orale apparaîtra ici une fois la source importée.")} />
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <button
           onClick={() => generateTopic(true)}
           disabled={topicLoading || !sourceText.trim()}
           className="flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] transition hover:bg-[#B08D5728] disabled:opacity-40"
         >
           {regenerating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-          
           {t("v90", "Régénérer le sujet")}
         </button>
+        {topic && <button onClick={deleteTopic} className="text-[11px] text-[#B08D57] hover:text-[#7a5f30]">{t("v106", "Supprimer")}</button>}
+        {!topicLoading && !topic && (
+          <button
+            onClick={() => { setDraftTopic(""); setEditingTopic(true); }}
+            className="flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
+          >
+            <PenLine size={13} />
+            {t("v257", "Mon propre sujet")}
+          </button>
+        )}
       </div>
+      {editingTopic && (
+        <div className="mt-3 flex items-center gap-2">
+          <input
+            autoFocus
+            value={draftTopic}
+            onChange={(e) => setDraftTopic(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveOwnTopic();
+              if (e.key === "Escape") setEditingTopic(false);
+            }}
+            placeholder={t("v258", "Sujet…")}
+            className="min-w-0 flex-1 rounded-lg border border-[#B08D5744] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[#B08D57] focus:outline-none"
+          />
+          <button
+            onClick={saveOwnTopic}
+            disabled={!draftTopic.trim()}
+            className="flex items-center gap-1 rounded-full border border-[#5C7A5A44] bg-[#5C7A5A14] px-3 py-1.5 text-xs font-medium text-[#4a6b49] transition enabled:hover:bg-[#5C7A5A28] disabled:opacity-40"
+          >
+            <Check size={13} />
+          </button>
+          <button
+            onClick={() => setEditingTopic(false)}
+            className="flex items-center gap-1 rounded-full border border-[#B5432E44] bg-[#B5432E14] px-3 py-1.5 text-xs font-medium text-[#B5432E] transition hover:bg-[#B5432E28]"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       <div className="rounded-lg border border-[var(--border)] bg-[var(--fill-muted)] p-4">
         <p className="cj-mono mb-1 text-[10px] uppercase tracking-wider text-[#B08D57]">{t("v95", "Votre présentation")}</p>
         <p className="mb-3 text-xs text-[var(--text-muted)]">{t("v96", "Enregistrez votre présentation à voix haute.")}</p>
@@ -3402,7 +3512,6 @@ function JournalView({ addVocab, level, savedCorrections, removeVocabByWord }: {
         ) : prompt ? (
           <div className="mt-3 flex items-start justify-between gap-3 rounded-lg border-l-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
             <p className="text-[15px] italic leading-relaxed text-[var(--text)]">{prompt}</p>
-            <button onClick={deletePrompt} className="shrink-0 text-[11px] text-[var(--accent-text)] transition hover:opacity-70">{t("v106", "Supprimer")}</button>
           </div>
         ) : null}
       </div>
