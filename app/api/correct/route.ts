@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { aiChat, parseJson } from "@/lib/ai";
-import { professorOf, inLang, correctionCategoryLabel, apiMessage, registerStyleRule, type CorrectionTask, type LangCode } from "@/lib/languages";
+import { professorOf, inLang, correctionCategoryLabel, apiMessage, keepSpokenPunctuation, punctuationRule, registerStyleRule, type CorrectionTask, type LangCode } from "@/lib/languages";
 
 export const runtime = "nodejs";
 
@@ -48,18 +48,23 @@ TEXTE SOURCE (${inLang(target)}) :
 Utilise ce texte source comme référence. Corrige les erreurs de langue ET signale (flagged) les phrases qui contredisent le source ou n'en rendent pas le contenu de façon fidèle. Une reformulation correcte n'est pas une erreur.`
       : "";
 
+    const errorsFr = task === "speaking"
+      ? "orthographe, grammaire, conjugaison, accord, vocabulaire incorrect, syntaxe"
+      : "orthographe, grammaire, conjugaison, accord, ponctuation, vocabulaire incorrect, syntaxe";
+
     return `${professorOf(target)}. ${taskDescFr[task]}
 
 TEXTE DE L'APPRENANT :
 """${userText}"""${sourceBlock}
 
-Corrige les erreurs objectives vérifiables : orthographe, grammaire, conjugaison, accord, ponctuation, vocabulaire incorrect, syntaxe${source.trim() ? ", infidélité au texte source" : ""}.
+Corrige les erreurs objectives vérifiables : ${errorsFr}${source.trim() ? ", infidélité au texte source" : ""}.
 
 IMPORTANT :
-  - flagged=true UNIQUEMENT pour les erreurs OBJECTIVES vérifiables (orthographe, grammaire, conjugaison, accord, syntaxe, vocabulaire incorrect${source.trim() ? ", infidélité au texte source" : ""}).
+  - flagged=true UNIQUEMENT pour les erreurs OBJECTIVES vérifiables (${errorsFr}${source.trim() ? ", infidélité au texte source" : ""}).
   - En cas de doute, laisse flagged=false.
   - Si une phrase est grammaticalement correcte mais maladroite, lourde ou peu naturelle, garde flagged=false mais propose une reformulation plus naturelle dans "suggestion".
   ${registerStyleRule(task, "fr")}
+  ${punctuationRule(task, "fr")}
 
 Découpe le texte en phrases. Pour chaque phrase :
 - "text" : la phrase originale INCHANGÉE.
@@ -112,6 +117,9 @@ SOURCE TEXT (${inLang(target)}):
 Use this source text as a reference. Correct language errors AND flag (flagged) the sentences that contradict the source or do not faithfully reflect its content. A correct reformulation is not an error.`
     : "";
 
+  const errors = task === "speaking"
+    ? "spelling, grammar, conjugation, agreement, incorrect vocabulary, syntax"
+    : "spelling, grammar, conjugation, agreement, punctuation, incorrect vocabulary, syntax";
   const styleNote = registerStyleRule(task, "en");
 
   const britishSpelling = target === "en" || translation === "en"
@@ -123,13 +131,14 @@ Use this source text as a reference. Correct language errors AND flag (flagged) 
 LEARNER'S TEXT:
 """${userText}"""${sourceBlock}
 
-Correct objective, verifiable errors: spelling, grammar, conjugation, agreement, punctuation, incorrect vocabulary, syntax${source.trim() ? ", lack of faithfulness to the source text" : ""}.
+Correct objective, verifiable errors: ${errors}${source.trim() ? ", lack of faithfulness to the source text" : ""}.
 
 IMPORTANT:
-  - flagged=true ONLY for OBJECTIVE verifiable errors (spelling, grammar, conjugation, agreement, syntax, incorrect vocabulary${source.trim() ? ", faithfulness to the source text" : ""}).
+  - flagged=true ONLY for OBJECTIVE verifiable errors (${errors}${source.trim() ? ", faithfulness to the source text" : ""}).
   - When in doubt, set flagged=false.
 ${britishSpelling}  - If a sentence is grammatically correct but awkward, heavy or unnatural, keep flagged=false but propose a more natural reformulation in "suggestion".
 ${styleNote}
+${punctuationRule(task, "en")}
 
 Split the text into sentences. For each sentence:
 - "text": the original sentence UNCHANGED.
@@ -205,13 +214,16 @@ export async function POST(req: Request) {
 
     const safeSegments = parsed.segments
       .filter((s) => s && typeof s.text === "string" && s.text.trim())
-      .map((s) => ({
-        text: s.text.trim(),
-        flagged: Boolean(s.flagged),
-        note: s.note && typeof s.note === "object" ? s.note : null,
-        correction: typeof s.correction === "string" && s.correction.trim() ? s.correction.trim() : s.text.trim(),
-        suggestion: typeof s.suggestion === "string" && s.suggestion.trim() ? s.suggestion.trim() : undefined,
-      }));
+      .map((s) => {
+        const segment = {
+          text: s.text.trim(),
+          flagged: Boolean(s.flagged),
+          note: s.note && typeof s.note === "object" ? s.note : null,
+          correction: typeof s.correction === "string" && s.correction.trim() ? s.correction.trim() : s.text.trim(),
+          suggestion: typeof s.suggestion === "string" && s.suggestion.trim() ? s.suggestion.trim() : undefined,
+        };
+        return task === "speaking" ? keepSpokenPunctuation(segment) : segment;
+      });
 
     return NextResponse.json({
       segments: safeSegments.length > 0 ? safeSegments : fallbackSegments(userText),

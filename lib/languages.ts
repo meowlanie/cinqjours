@@ -55,6 +55,35 @@ export function registerStyleRule(task: CorrectionTask, promptLang: "fr" | "en")
     : '- For style suggestions: accept the learner\'s "courant" (current/standard) register and, if the source text is a literary piece, a "littéraire"/literary register. Do not flag those registers as errors or force a conversational tone. This applies to all target languages.';
 }
 
+/** Spoken recordings and their edited transcripts are not scored on punctuation. */
+export function punctuationRule(task: CorrectionTask, promptLang: "fr" | "en"): string {
+  if (task !== "speaking") return "";
+  return promptLang === "fr"
+    ? "- Ne corrige pas la ponctuation (. , ; : ! ? … « » \"\"). Ne la signale pas et ne la change pas dans \"correction\" ni dans \"suggestion\". L'élision (j'ai) reste corrigeable."
+    : "- Do not correct punctuation (. , ; : ! ? … « » \"\"). Do not flag it or change it in \"correction\" or \"suggestion\". Elision (j'ai) remains correctable.";
+}
+
+const SPOKEN_PUNCTUATION = /[.,;:!?…«»“”"]/g;
+
+export function withoutSpokenPunctuation(text: string): string {
+  return text.replace(SPOKEN_PUNCTUATION, "").replace(/\s+/g, " ").trim();
+}
+
+/** Drop a rewrite that only changes spoken punctuation. */
+export function keepSpokenPunctuation<T extends { text: string; correction?: string; suggestion?: string | null; flagged: boolean; note: unknown }>(segment: T): T {
+  const correction = segment.correction ?? segment.text;
+  const punctuationOnly = withoutSpokenPunctuation(segment.text) === withoutSpokenPunctuation(correction);
+  return {
+    ...segment,
+    correction: punctuationOnly ? segment.text : correction,
+    flagged: punctuationOnly ? false : segment.flagged,
+    note: punctuationOnly ? null : segment.note,
+    suggestion: segment.suggestion && withoutSpokenPunctuation(segment.text) === withoutSpokenPunctuation(segment.suggestion)
+      ? undefined
+      : segment.suggestion,
+  };
+}
+
 /** BCP-47 locale matching a target language, for date/number formatting. */
 export function localeOf(code: LangCode): string {
   switch (code) {

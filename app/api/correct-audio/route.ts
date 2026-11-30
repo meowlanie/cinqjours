@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { aiTranscribeAudio, parseJson, transcribeAudio } from "@/lib/ai";
-import { professorOf, inLang, registerStyleRule, type LangCode } from "@/lib/languages";
+import { professorOf, inLang, keepSpokenPunctuation, punctuationRule, registerStyleRule, type LangCode } from "@/lib/languages";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -69,6 +69,7 @@ IMPORTANT :
 - flagged=true UNIQUEMENT pour les erreurs OBJECTIVES vérifiables (grammaire, conjugaison, accord, syntaxe, vocabulaire incorrect).
 - En cas de doute, laisse flagged=false.
 ${registerStyleRule("speaking", "fr")}
+${punctuationRule("speaking", "fr")}
 ${target === "en" ? "- Accepte indifféremment l'orthographe américaine et britannique (ex. color/colour, organize/organise, recognize/recognise).\n" : ""}
 - Si une phrase est grammaticalement correcte mais maladroite, lourde ou peu naturelle, garde flagged=false mais propose une reformulation plus naturelle dans "suggestion".
 
@@ -92,7 +93,7 @@ Réponds UNIQUEMENT en JSON : {"segments":[...]}`;
 
     const safeSegments = parsed.segments
       .filter((s) => s && typeof s.text === "string" && s.text.trim())
-      .map((s) => ({
+      .map((s) => keepSpokenPunctuation({
         text: s.text.trim(),
         flagged: Boolean(s.flagged),
         note: s.note && typeof s.note === "object" ? s.note : null,
