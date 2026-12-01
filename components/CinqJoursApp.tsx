@@ -4372,6 +4372,10 @@ function CarnetView({ vocab, targetLang, notes, setNote, removeVocab, frdic }: {
    SIDEBAR TABS
 --------------------------------------------------------------- */
 function SideTabs({ view, setView }: { view: string | number; setView: (v: string | number) => void }) {
+  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+  }, [view]);
   const items: { id: string | number; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
     { id: "source", label: t("v24", "La source"), icon: PlayCircle },
     { id: "resources", label: t("v129", "Bibliothèque"), icon: History },
@@ -4380,16 +4384,17 @@ function SideTabs({ view, setView }: { view: string | number; setView: (v: strin
     { id: "carnet", label: t("v19", "Carnet"), icon: BookMarked },
   ];
   return (
-    <nav aria-label={t("v261", "Navigation")} className="ml-5 flex shrink-0 flex-row flex-wrap gap-2 pt-2 md:ml-0 md:w-[124px] md:flex-col">
+    <nav aria-label={t("v261", "Navigation")} className="cj-scrollbar-hidden flex w-full max-w-full shrink-0 flex-row flex-nowrap gap-2 overflow-x-auto px-5 pt-2 md:w-[124px] md:flex-col md:overflow-visible md:px-0">
       {items.map((item) => {
         const active = view === item.id;
         const Icon = item.icon;
         return (
           <button
             key={String(item.id)}
+            ref={active ? activeTabRef : undefined}
             onClick={() => setView(item.id)}
             aria-current={active ? "page" : undefined}
-            className={`cj-tab-ribbon flex h-11 w-11 flex-col items-center justify-center gap-1 transition-[background-color,color,box-shadow,width] duration-200 md:h-[68px] md:w-full ${
+            className={`cj-tab-ribbon flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-1 transition-[background-color,color,box-shadow,width] duration-200 md:h-[68px] md:w-full ${
               active
                 ? "bg-[var(--primary-text)] text-[var(--text)] shadow-lg md:-mr-1 md:w-[140px]"
                 : "bg-[var(--cream-soft)] text-[var(--primary-text)] hover:bg-[var(--cream-soft)]"

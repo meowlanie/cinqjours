@@ -186,11 +186,11 @@ The app uses a two-zone layout: a language-colored outer shell (header + sidebar
 
 **Inner content panel:** A single `rounded-2xl` (16px) parchment-colored container (`bg-[#F4EEE0]`) with `shadow-2xl`. Content padding (`p-5` on mobile, `p-9` on desktop) lives on the inner div, not the panel. For bounded views (carnet, resources, day 2, journal) the panel itself is the scroll container, so its custom scrollbar sits flush at the panel border. All day views, the source importer, the journal, and the carnet live inside this panel.
 
-**Sidebar tabs:** On desktop, a vertical column of clip-path-shaped tabs (`cj-tab-ribbon`) sits to the left of the main panel. Each tab is 68px tall, full sidebar width, with an angled edge on the right (desktop) or a pentagon shape (mobile). Active tabs expand slightly and gain `shadow-lg`. On mobile, tabs wrap horizontally as smaller square icons.
+**Sidebar tabs:** On desktop, a vertical column of clip-path-shaped tabs (`cj-tab-ribbon`) sits to the left of the main panel. Each tab is 68px tall, full sidebar width, with an angled edge on the right (desktop) or a pentagon shape (mobile). Active tabs expand slightly and gain `shadow-lg`. On mobile, tabs sit in a single horizontally slidable row of smaller square icons (`44px × 44px`).
 
 **Spacing rhythm:** `gap-2` (8px) between sidebar tabs, `gap-3` (12px) between card grids, `space-y-5` or `space-y-6` (20-24px) between sections within a view. Internal component spacing uses `gap-1` through `gap-3`.
 
-**Responsive:** Single-column on mobile with horizontal tab wrapping at the top. Two-column on `md:` (768px+) with vertical sidebar tabs left and the main panel right.
+**Responsive:** Single-column on mobile with a single-line horizontally slidable tab bar at the top. Two-column on `md:` (768px+) with vertical sidebar tabs left and the main panel right.
 
 ## Journal — The Still Page
 
@@ -286,7 +286,7 @@ Soft, translucent fields that sit lightly on the parchment.
 The system's most distinctive component. Clip-path polygon shapes that form a visual ribbon.
 
 - **Desktop:** Vertical column, each tab 68px tall × full sidebar width. Clip-path creates an angled right edge: `polygon(0 0, 100% 0, 100% 100%, 0 100%, 16px 50%)`. Active tab expands to 140px wide, gains `shadow-lg`, and shifts to parchment background.
-- **Mobile:** Horizontal row of square icons (44px × 44px). Clip-path creates a pentagon: `polygon(0 0, 50% 8px, 100% 0, 100% 100%, 0 100%)`.
+- **Mobile:** Single-line, horizontally slidable row of square icons (44px × 44px, `shrink-0`, hidden scrollbar). Clip-path creates a pentagon: `polygon(0 0, 50% 8px, 100% 0, 100% 100%, 0 100%)`.
 - **Typography:** IBM Plex Mono, 10px, uppercase, tracked. Hidden on mobile, visible on desktop.
 - **States:** Default is translucent parchment on language-color (`bg-[#F4EEE01c] text-[#F4EEE0aa]`). Hover brightens to `bg-[#F4EEE033]`. Active is solid parchment with dark text and a gold icon.
 
