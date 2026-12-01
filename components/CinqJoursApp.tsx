@@ -713,9 +713,10 @@ function SelfCorrectBox({ segments, onDone }: { segments: Segment[]; onDone: (te
 /* ---------------------------------------------------------------
    AUDIO CORRECTION — optional transcript review before correction
 --------------------------------------------------------------- */
-function AudioCorrectionActions({ audioData, source, onResult, onError }: {
+function AudioCorrectionActions({ audioData, source, checkSource, onResult, onError }: {
   audioData: string;
   source: string;
+  checkSource?: boolean;
   onResult: (result: CorrectResult) => void;
   onError: (message: string) => void;
 }) {
@@ -739,7 +740,7 @@ function AudioCorrectionActions({ audioData, source, onResult, onError }: {
       const res = await fetch("/api/correct-audio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio: audioData, source, ...langOptions() }),
+        body: JSON.stringify({ audio: audioData, source, checkSource, ...langOptions() }),
       });
       const data = await res.json().catch(() => ({}));
       const fail = aiFailureMessage(res, data);
@@ -2062,7 +2063,7 @@ function DayOne({ sourceText, addVocab, savedCorrections, removeVocabByWord, sou
           <div className="mt-4 border-t border-[var(--border)] pt-4">
             {!audioResult ? (
               audioData ? (
-                <AudioCorrectionActions key={audioData ? `${audioData.length}-${audioData.slice(-24)}` : "none"} audioData={audioData} source={sourceText} onResult={setAudioResult} onError={setErrorToast} />
+                <AudioCorrectionActions key={audioData ? `${audioData.length}-${audioData.slice(-24)}` : "none"} audioData={audioData} source={sourceText} checkSource onResult={setAudioResult} onError={setErrorToast} />
               ) : null
             ) : (
               <CorrectedCopy result={audioResult} onAddToCarnet={addToCarnet} savedCorrections={savedCorrections} removeVocabByWord={removeVocabByWord} />
@@ -3119,7 +3120,7 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
           <div className="mt-4 border-t border-[var(--border)] pt-4">
             {!audioResult ? (
               audioData ? (
-                <AudioCorrectionActions key={audioData ? `${audioData.length}-${audioData.slice(-24)}` : "none"} audioData={audioData} source={sourceText} onResult={setAudioResult} onError={setErrorToast} />
+                <AudioCorrectionActions key={audioData ? `${audioData.length}-${audioData.slice(-24)}` : "none"} audioData={audioData} source={sourceText} checkSource onResult={setAudioResult} onError={setErrorToast} />
               ) : null
             ) : (
               <CorrectedCopy result={audioResult} onAddToCarnet={addToCarnet} savedCorrections={savedCorrections} removeVocabByWord={removeVocabByWord} />

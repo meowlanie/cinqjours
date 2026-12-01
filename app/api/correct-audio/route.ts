@@ -26,7 +26,7 @@ function audioErrors(target: LangCode): { invalid: string; missing: string; key:
 // Mistral Voxtral returns free-form JSON; the structure is enforced via the prompt.
 
 export async function POST(req: Request) {
-  let body: { audio?: string; source?: string; target?: string; translation?: string; transcribeOnly?: boolean };
+  let body: { audio?: string; source?: string; target?: string; translation?: string; transcribeOnly?: boolean; checkSource?: boolean };
   try {
     body = await req.json();
   } catch {
@@ -60,13 +60,17 @@ export async function POST(req: Request) {
     }
   }
 
-  const context = source ? `\n\nTEXTE SOURCE (contexte) :\n"""${source.slice(0, 4000)}"""` : "";
+  const checkSource = body.checkSource === true && Boolean(source);
+  const context = source
+    ? `\n\nTEXTE SOURCE (${inLang(target)}) :\n"""${source.slice(0, checkSource ? 6000 : 4000)}"""${checkSource ? "\n\nUtilise ce texte source comme référence. Corrige les erreurs de langue ET signale (flagged) les phrases qui contredisent le source ou n'en rendent pas le contenu de façon fidèle. Une reformulation correcte n'est pas une erreur." : ""}`
+    : "";
+  const fidelity = checkSource ? ", infidélité au texte source" : "";
 
-  const prompt = `${professorOf(target)}. Transcrits l'enregistrement audio ci-joint ${inLang(target)}, puis corrige les erreurs objectives vérifiables : grammaire, conjugaison, accord, vocabulaire incorrect, syntaxe.
+  const prompt = `${professorOf(target)}. Transcrits l'enregistrement audio ci-joint ${inLang(target)}, puis corrige les erreurs objectives vérifiables : grammaire, conjugaison, accord, vocabulaire incorrect, syntaxe${fidelity}.
 ${context}
 
 IMPORTANT :
-- flagged=true UNIQUEMENT pour les erreurs OBJECTIVES vérifiables (grammaire, conjugaison, accord, syntaxe, vocabulaire incorrect).
+- flagged=true UNIQUEMENT pour les erreurs OBJECTIVES vérifiables (grammaire, conjugaison, accord, syntaxe, vocabulaire incorrect${fidelity}).
 - En cas de doute, laisse flagged=false.
 ${registerStyleRule("speaking", "fr")}
 ${punctuationRule("speaking", "fr")}
@@ -77,7 +81,7 @@ Découpe la transcription en phrases. Pour chaque phrase :
 - "text" : la phrase transcrite telle quelle.
 - "correction" : la phrase corrigée (identique à "text" si aucune erreur objective).
 - "flagged" : true si la phrase contient au moins une erreur objective.
-- "note" : si flagged=true, un objet JSON {"type":"<grammaire/orthographe/conjugaison/accord/syntaxe/vocabulaire>", "label":"<étiquette courte, en ${inLang(translation)}>", "comment":"<explication concise du point corrigé, en ${inLang(translation)}>"}. Sinon null.
+- "note" : si flagged=true, un objet JSON {"type":"<grammaire/orthographe/conjugaison/accord/syntaxe/vocabulaire${fidelity ? "/infidélité au texte source" : ""}>", "label":"<étiquette courte, en ${inLang(translation)}>", "comment":"<explication concise du point corrigé, en ${inLang(translation)}>"}. Sinon null.
 - "suggestion" : si la phrase est correcte mais maladroite ou peu naturelle, propose une reformulation plus fluide et naturelle (ton conversationnel, comme le parlerait un natif à l'oral). Sinon null.
 
 Réponds UNIQUEMENT en JSON : {"segments":[...]}`;
