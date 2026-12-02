@@ -2352,7 +2352,7 @@ function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCo
       const res = await fetch("/api/exercises", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: sourceText, notebookVocab, previous: questions.map((q) => ({ type: q.type, q: q.q, answer: q.answer })), target: targetLang, translation: getLangCodes().translationLang, ui: getUiLocale(), level }),
+        body: JSON.stringify({ source: sourceText, notebookVocab, previous: questions.map((q) => ({ type: q.type, category: q.category || "vocab", q: q.q, answer: q.answer })), target: targetLang, translation: getLangCodes().translationLang, ui: getUiLocale(), level }),
       });
       if (requestId !== generateId.current) return;
       const data = await res.json().catch(() => ({}));
