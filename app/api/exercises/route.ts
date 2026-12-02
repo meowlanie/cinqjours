@@ -16,6 +16,18 @@ function levelToFr(level?: string): string {
   }
 }
 
+function levelGuidance(level?: string): string {
+  switch (level) {
+    case "beginner":
+      return "Débutant (A1-A2) : vocabulaire fréquent, phrases courtes, un seul indice clair.";
+    case "intermediate":
+      return "Intermédiaire (B1-B2) : sens en contexte, collocations et temps courants, sans mots rares non expliqués.";
+    case "advanced":
+    default:
+      return "Avancé (C1-C2) : nuance, registre, syntaxe et collocations précises ; distinguer des formulations proches.";
+  }
+}
+
 
 interface ExerciseQuestion {
   type: string;
@@ -25,6 +37,24 @@ interface ExerciseQuestion {
   options: string[];
   answer: string;
   explain: string;
+  focus?: string;
+}
+
+interface NotebookVocab {
+  word: string;
+  def?: string;
+  translation?: string;
+  context?: string;
+  type?: string;
+}
+
+interface PreviousExercise {
+  type?: string;
+  category?: string;
+  q?: string;
+  answer?: string;
+  focus?: string;
+  explain?: string;
 }
 
 const RESPONSE_SCHEMA = {
@@ -42,8 +72,9 @@ const RESPONSE_SCHEMA = {
           options: { type: "ARRAY", items: { type: "STRING" } },
           answer: { type: "STRING" },
           explain: { type: "STRING" },
+          focus: { type: "STRING" },
         },
-        required: ["type", "category", "q", "answer", "explain"],
+        required: ["type", "category", "q", "answer", "explain", "focus"],
       },
     },
   },
@@ -67,35 +98,71 @@ function parseQuestions(qs: unknown[]): ExerciseQuestion[] {
       options,
       answer: q.answer,
       explain: typeof q.explain === "string" ? q.explain : "",
+      focus: typeof q.focus === "string" && q.focus.trim() ? q.focus.trim() : undefined,
     }];
   });
 }
 
-function exerciseKey(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
+function normalizeText(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Drop a regenerated exercise whose question or answer copies a previous one. */
-export function withoutRepeatedExercises<T extends { q: string; answer: string }>(questions: T[], previous: { q?: string; answer?: string }[]): T[] {
-  const seen = new Set(previous.flatMap((p) => [p.q, p.answer].filter((s): s is string => typeof s === "string" && s.trim().length > 0).map(exerciseKey)));
+function exerciseKey(text: string): string {
+  return normalizeText(text);
+}
+
+/** Compare lexical items while ignoring accents and common French inflections. */
+function lexicalKey(text: string): string {
+  return normalizeText(text)
+    .split(" ")
+    .filter(Boolean)
+    .map((token) => token.length > 4 ? token.replace(/(?:euses|euse|eux|iennes|ienne|iens|ien|elles|elle|els|ives|ive|if|antes|ante|ants|ant|eres|ere|ers|er|ees|ee|es|e)$/, "") : token)
+    .join(" ");
+}
+
+function findNotebookWords(text: string, notebookVocab: NotebookVocab[]): string[] {
+  const hay = lexicalKey(text);
+  const hayTokens = hay.split(" ").filter(Boolean);
+  const padded = ` ${hay} `;
+  return notebookVocab
+    .map((v) => v.word.trim())
+    .filter((word) => {
+      const needle = lexicalKey(word);
+      if (!needle) return false;
+      if (needle.includes(" ")) return padded.includes(` ${needle} `);
+      return hayTokens.some((token) => token === needle || (needle.length >= 4 && Math.abs(token.length - needle.length) <= 3 && (token.startsWith(needle) || needle.startsWith(token))));
+    });
+}
+
+function quotedFragments(text: string): string[] {
+  return [...text.matchAll(/[«"“]([^»"”]{2,80})[»"”]/g)].map((m) => m[1].trim()).filter(Boolean);
+}
+
+/** Keys that identify the language point an exercise tests. */
+function exerciseFocusKeys(exercise: PreviousExercise, notebookVocab: NotebookVocab[]): string[] {
+  const text = [exercise.q, exercise.answer, exercise.explain].filter((s): s is string => Boolean(s?.trim())).join(" ");
+  const explicit = exercise.focus ? [lexicalKey(exercise.focus)] : [];
+  const fromNotebook = findNotebookWords(text, notebookVocab).map(lexicalKey);
+  const quoted = quotedFragments(text).map(lexicalKey);
+  const answer = exercise.answer ? [lexicalKey(exercise.answer)] : [];
+  const keys = [...new Set([...explicit, ...fromNotebook, ...quoted, ...answer].filter(Boolean))];
+  if (!keys.length && exercise.q) keys.push(exerciseKey(exercise.q));
+  return keys;
+}
+
+/** Drop regenerated exercises that retest a previous word, expression, or grammar point. */
+export function withoutRepeatedExercises<T extends { q: string; answer: string; focus?: string; explain?: string }>(questions: T[], previous: PreviousExercise[], notebookVocab: NotebookVocab[] = []): T[] {
+  const seen = new Set(previous.flatMap((p) => exerciseFocusKeys(p, notebookVocab)));
   return questions.filter((q) => {
-    const keys = [exerciseKey(q.q), exerciseKey(q.answer)].filter(Boolean);
+    const keys = exerciseFocusKeys(q, notebookVocab);
     if (keys.some((key) => seen.has(key))) return false;
     keys.forEach((key) => seen.add(key));
     return true;
   });
 }
 
-interface NotebookVocab {
-  word: string;
-  def?: string;
-  translation?: string;
-  context?: string;
-  type?: string;
-}
-
 export async function POST(req: Request) {
-  let body: { source?: string; notebookVocab?: NotebookVocab[]; previous?: { type?: string; category?: string; q: string; answer: string }[]; target?: string; translation?: string; ui?: string; level?: string };
+  let body: { source?: string; notebookVocab?: NotebookVocab[]; previous?: PreviousExercise[]; target?: string; translation?: string; ui?: string; level?: string };
   try {
     body = await req.json();
   } catch {
@@ -125,10 +192,13 @@ export async function POST(req: Request) {
   }
 
   const previousText = previous.length
-    ? `\n\nDEJA GENERES (ne pas repeter) :\n${previous.map((p, i) => `${i + 1}. [${p.category || "vocab"}/${p.type || "qcm"}] ${p.q} (réponse : ${p.answer})`).join("\n")}`
+    ? `\n\nDEJA GENERES :\n${previous.map((p, i) => {
+        const focus = exerciseFocusKeys(p, notebookVocab).slice(0, 3).join(", ") || p.focus || p.answer || "";
+        return `${i + 1}. [${p.category || "vocab"}/${p.type || "qcm"}] focus: ${focus} | ${p.q} (réponse : ${p.answer || ""})`;
+      }).join("\n")}`
     : "";
   const notebookText = notebookVocab.length
-    ? `\n\nCARNET — vocabulaire enregistré pour cette source, liste prioritaire :\n${notebookVocab.map((v, i) => `${i + 1}. ${v.word}${v.def ? ` — ${v.def}` : ""}${v.translation ? ` — ${v.translation}` : ""}${v.context ? ` — contexte : ${v.context}` : ""}`).join("\n")}`
+    ? `\n\nCARNET :\n${notebookVocab.map((v, i) => `${i + 1}. ${v.word}${v.def ? ` — ${v.def}` : ""}${v.translation ? ` — ${v.translation}` : ""}${v.context ? ` — contexte : ${v.context}` : ""}`).join("\n")}`
     : "";
 
   try {
@@ -145,26 +215,32 @@ ${previousText}${notebookText}
 
 Crée 10 exercices de ${llmName(target)} langue étrangère, ${levelPhrase}. Réponds UNIQUEMENT en JSON : {"questions":[...]}.
 
-RÈGLES :
+RÈGLES (obligatoires ; remplacer tout exercice qui n'en respecte pas une) :
+1. VALIDITÉ — l'exercice doit être correct, clair et corrigeable ; le contexte doit suffire pour répondre ; la question ne doit pas révéler la réponse ; un QCM a une seule option correcte, présente parmi les options.
+2. NIVEAU — exigeant pour ce niveau, sans être hors de portée. Repère : ${levelGuidance(body.level)}
+3. CARNET — vocabulaire : prioriser les entrées du carnet adaptées au niveau ; grammaire : partir du texte source.
+4. NON-RÉPÉTITION — aucune expression (mot ou locution) ni aucun point de grammaire ne se répète, ni dans les DEJA GENERES ni dans le lot.
+
+CONSTRUCTION :
 - 5 category="vocab" + 5 category="grammar".
-- Chaque exercice teste un point différent dans ${llmName(target)} ; ne jamais répéter un mot, une expression, un temps verbal ou un point de grammaire déjà couvert, dans les DEJA GENERES ou dans ce tour.
-- Contenu étudié toujours en ${llmName(target)} ; questions peuvent être en ${llmName(ui)} ; rien d'inventé.
-- Source : utiliser ses mots et sa grammaire pour vérifier sens, contexte et règle ; ajouter les mots/structures source nécessaires.
-- CARNET si non vide : les 5 vocab ciblent d'abord les entrées non couvertes. Les 5 grammaire viennent de la grammaire du texte source, sans prioriser les mots du carnet.
-- Si DEJA GENERES n'est pas vide : ne renvoyer aucune question, réponse ou point de grammaire déjà listé. Remplacer les 5 grammaire par 5 points différents.
-- Repli source pour le vocab seulement si CARNET vide, pas assez d'entrées non couvertes pour 5 vocab sans doublon, ou entrée invalide/insuffisante en ${llmName(target)} ; ne pas remplacer CARNET par source pour varier. Les 5 grammaire viennent de la grammaire du texte source, avec des points nouveaux.
-- Types variés : qcm, fill, translation, sentence, synonyms, conjugation, reformulation, register, error_detection, word_formation, collocation.
-- qcm/error_detection/collocation : 3-4 "options", "answer" exact dans options ; autres : "options"=[] ; "answer"=réponse modèle.
-- Chaque exercice exigeant (${levelPhrase}) ; "explain" clair en ${inLang(ui)}.`,
+- Indiquer "focus" : le mot/expression ou le point de grammaire testé.
+- Contenu étudié en ${llmName(target)} ; questions en ${llmName(target)} ou ${llmName(ui)} ; respecter le sens et la règle réels.
+- S'appuyer sur le texte source pour le sens, le contexte et la règle.
+- Choisir le type qui teste le mieux le focus, en variant quand plusieurs conviennent : qcm, fill, translation, sentence, synonyms, conjugation, reformulation, register, error_detection, word_formation, collocation.
+- qcm/error_detection/collocation : 3-4 "options", avec "answer" identique à l'une d'elles ; autres types : "options"=[] et "answer"=réponse modèle.
+- "explain" clair en ${inLang(ui)}.`,
           },
         ], { maxTokens: 5000, responseSchema: RESPONSE_SCHEMA });
 
         const parsed = parseJson(raw) as { questions?: unknown[] } | null;
         const qs = Array.isArray(parsed?.questions) ? parsed.questions : null;
         if (qs && qs.length) {
-          const clean = withoutRepeatedExercises(parseQuestions(qs), previous);
+          const clean = withoutRepeatedExercises(parseQuestions(qs), previous, notebookVocab);
           const grammarCount = clean.filter((q) => q.category === "grammar").length;
-          if (clean.length && (grammarCount >= 5 || attempts >= 2)) return NextResponse.json({ questions: clean, fallback: false });
+          const vocabCount = clean.filter((q) => q.category === "vocab").length;
+          if (clean.length && ((grammarCount >= 5 && vocabCount >= 5) || attempts >= 2)) {
+            return NextResponse.json({ questions: clean, fallback: false });
+          }
         }
         // réponse reçue mais aucun exercice valide : on réessaie une fois
       } catch (err) {
