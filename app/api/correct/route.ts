@@ -20,7 +20,7 @@ function fallbackSegments(text: string): Segment[] {
 }
 
 export function buildPrompt(task: Task, userText: string, sourceText: string, target: LangCode = "fr", translation: LangCode = "en") {
-  const source = (sourceText || userText).trim();
+  const source = sourceText.trim();
 
   const labels = {
     grammar: correctionCategoryLabel(translation, "grammar"),
@@ -172,7 +172,7 @@ export async function POST(req: Request) {
 
   try {
     const raw = await aiChat([
-      { role: "user", content: buildPrompt(task, userText, source || userText, target, translation) },
+      { role: "user", content: buildPrompt(task, userText, source, target, translation) },
     ], { maxTokens: 8000, responseSchema: RESPONSE_SCHEMA });
 
     const parsed = parseJson(raw) as { segments?: Segment[] } | null;
