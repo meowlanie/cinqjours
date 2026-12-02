@@ -47,20 +47,20 @@ export function registerStyleRule(task: CorrectionTask, promptLang: "fr" | "en")
   const speaking = task === "speaking";
   if (promptLang === "fr") {
     return speaking
-      ? "- Pour les suggestions de style : accepte le registre courant et le registre familier (ton conversationnel, comme le parlerait un natif à l'oral). Ne signale pas le familier comme une faute. Cette règle vaut pour toutes les langues cibles."
-      : "- Pour les suggestions de style : accepte le registre courant de l'apprenant et, si le texte source est une œuvre littéraire, le registre littéraire. Ne signale pas ces registres comme des fautes et n'impose pas un ton conversationnel. Cette règle vaut pour toutes les langues cibles.";
+      ? "- Pour les suggestions de style : accepte le registre courant et le registre familier, avec le ton conversationnel d'un natif à l'oral."
+      : "- Pour les suggestions de style : accepte le registre courant de l'apprenant et, si le texte source est littéraire, le registre littéraire ; n'impose pas un ton conversationnel.";
   }
   return speaking
-    ? '- For style suggestions: accept the learner\'s "courant" (current/standard) and "familier" (familiar/colloquial) registers, as a native speaker would talk. Do not flag familiar wording as an error. This applies to all target languages.'
-    : '- For style suggestions: accept the learner\'s "courant" (current/standard) register and, if the source text is a literary piece, a "littéraire"/literary register. Do not flag those registers as errors or force a conversational tone. This applies to all target languages.';
+    ? "- For style suggestions: accept standard and colloquial registers, as a native speaker would talk."
+    : "- For style suggestions: accept the learner's standard register and, if the source text is literary, a literary register; do not force a conversational tone.";
 }
 
 /** Spoken recordings and their edited transcripts are not scored on punctuation. */
 export function punctuationRule(task: CorrectionTask, promptLang: "fr" | "en"): string {
   if (task !== "speaking") return "";
   return promptLang === "fr"
-    ? "- Ne corrige pas la ponctuation (. , ; : ! ? … « » \"\"). Ne la signale pas et ne la change pas dans \"correction\" ni dans \"suggestion\". L'élision (j'ai) reste corrigeable."
-    : "- Do not correct punctuation (. , ; : ! ? … « » \"\"). Do not flag it or change it in \"correction\" or \"suggestion\". Elision (j'ai) remains correctable.";
+    ? "- Ignore la ponctuation (. , ; : ! ? … « » \"\") : ne la signale pas et ne la modifie pas dans \"correction\" ni dans \"suggestion\". L'élision (j'ai) reste corrigeable."
+    : "- Ignore punctuation (. , ; : ! ? … « » \"\"): do not flag it or change it in \"correction\" or \"suggestion\". Elision (j'ai) remains correctable.";
 }
 
 const SPOKEN_PUNCTUATION = /[.,;:!?…«»“”"]/g;

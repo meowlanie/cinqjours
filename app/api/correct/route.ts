@@ -45,7 +45,7 @@ export function buildPrompt(task: Task, userText: string, sourceText: string, ta
 TEXTE SOURCE (${inLang(target)}) :
 """${source.trim().slice(0, 6000)}"""
 
-Utilise ce texte source comme référence. Corrige les erreurs de langue ET signale (flagged) les phrases qui contredisent le source ou n'en rendent pas le contenu de façon fidèle. Une reformulation correcte n'est pas une erreur.`
+Utilise ce texte source comme référence : signale les phrases qui le contredisent ou n'en rendent pas fidèlement le contenu ; une reformulation correcte n'est pas une erreur.`
       : "";
 
     const errorsFr = task === "speaking"
@@ -57,51 +57,23 @@ Utilise ce texte source comme référence. Corrige les erreurs de langue ET sign
 TEXTE DE L'APPRENANT :
 """${userText}"""${sourceBlock}
 
-Corrige les erreurs objectives vérifiables : ${errorsFr}${source.trim() ? ", infidélité au texte source" : ""}.
+Corrige uniquement les erreurs objectives vérifiables : ${errorsFr}${source.trim() ? ", infidélité au texte source" : ""}.
 
-IMPORTANT :
-  - flagged=true UNIQUEMENT pour les erreurs OBJECTIVES vérifiables (${errorsFr}${source.trim() ? ", infidélité au texte source" : ""}).
-  - En cas de doute, laisse flagged=false.
-  - Si une phrase est grammaticalement correcte mais maladroite, lourde ou peu naturelle, garde flagged=false mais propose une reformulation plus naturelle dans "suggestion".
-  ${registerStyleRule(task, "fr")}
-  ${punctuationRule(task, "fr")}
+En cas de doute, laisse flagged=false.
+${registerStyleRule(task, "fr")}
+${punctuationRule(task, "fr")}
 
 Découpe le texte en phrases. Pour chaque phrase :
 - "text" : la phrase originale INCHANGÉE.
 - "correction" : la phrase corrigée (identique à "text" si aucune erreur objective).
 - "flagged" : true si la phrase contient au moins une erreur objective.
   - "note" : si flagged=true, un objet JSON {"type":"<grammaire/orthographe/conjugaison/accord/syntaxe/vocabulaire${source.trim() ? "/infidélité au texte source" : ""}>", "label":"<étiquette courte, en ${inLang(translation)}>", "comment":"<explication concise du point corrigé, en ${inLang(translation)}>"}. Sinon null.
-- "suggestion" : si la phrase est correcte mais maladroite ou peu naturelle, propose une reformulation plus fluide et naturelle. Sinon null.
+- "suggestion" : si la phrase est correcte mais maladroite, lourde ou peu naturelle, propose une reformulation plus fluide et naturelle. Sinon null.
 
 Réponds UNIQUEMENT en JSON : {"segments":[...]}`;
   }
 
   const taskDesc: Record<Task, string> = {
-    fr: {
-      summary: "L'apprenant a rédigé un résumé (80-120 mots) d'un texte source.",
-      writing: "L'apprenant a rédigé un texte argumentatif (120-180 mots) en lien avec un texte source.",
-      speaking: "Voici la transcription d'un enregistrement oral de l'apprenant.",
-      journal: "L'apprenant a rédigé une entrée de journal personnel.",
-    },
-    en: {
-      summary: "The learner wrote a summary (80-120 words) of a source text.",
-      writing: "The learner wrote an argumentative text (120-180 words) related to a source text.",
-      speaking: "Here is the transcript of the learner's oral recording.",
-      journal: "The learner wrote a personal journal entry.",
-    },
-    de: {
-      summary: "Die Lernperson hat eine Zusammenfassung (80-120 Wörter) eines Quelltextes verfasst.",
-      writing: "Die Lernperson hat einen argumentativen Text (120-180 Wörter) zum Quelltext verfasst.",
-      speaking: "Hier ist die Transkription der mündlichen Aufnahme der Lernperson.",
-      journal: "Die Lernperson hat einen persönlichen Tagebucheintrag verfasst.",
-    },
-    zh: {
-      summary: "学习者写了一篇源文本的摘要（80-120 词）。",
-      writing: "学习者写了一篇与源文本相关的议论性文字（120-180 词）。",
-      speaking: "以下是学习者的口语录音转写。",
-      journal: "学习者写了一篇个人日记。",
-    },
-  }[target] ?? {
     summary: "The learner wrote a summary (80-120 words) of a source text.",
     writing: "The learner wrote an argumentative text (120-180 words) related to a source text.",
     speaking: "Here is the transcript of the learner's oral recording.",
@@ -114,7 +86,7 @@ Réponds UNIQUEMENT en JSON : {"segments":[...]}`;
 SOURCE TEXT (${inLang(target)}):
 """${source.trim().slice(0, 6000)}"""
 
-Use this source text as a reference. Correct language errors AND flag (flagged) the sentences that contradict the source or do not faithfully reflect its content. A correct reformulation is not an error.`
+Use this source text as a reference: flag sentences that contradict it or do not faithfully reflect its content; a correct reformulation is not an error.`
     : "";
 
   const errors = task === "speaking"
@@ -131,13 +103,10 @@ Use this source text as a reference. Correct language errors AND flag (flagged) 
 LEARNER'S TEXT:
 """${userText}"""${sourceBlock}
 
-Correct objective, verifiable errors: ${errors}${source.trim() ? ", lack of faithfulness to the source text" : ""}.
+Correct only objective, verifiable errors: ${errors}${source.trim() ? ", lack of faithfulness to the source text" : ""}.
 
-IMPORTANT:
-  - flagged=true ONLY for OBJECTIVE verifiable errors (${errors}${source.trim() ? ", faithfulness to the source text" : ""}).
-  - When in doubt, set flagged=false.
-${britishSpelling}  - If a sentence is grammatically correct but awkward, heavy or unnatural, keep flagged=false but propose a more natural reformulation in "suggestion".
-${styleNote}
+When in doubt, set flagged=false.
+${britishSpelling}${styleNote}
 ${punctuationRule(task, "en")}
 
 Split the text into sentences. For each sentence:
@@ -145,9 +114,9 @@ Split the text into sentences. For each sentence:
 - "correction": the corrected sentence (identical to "text" if no objective error).
 - "flagged": true if the sentence contains at least one objective error.
   - "note": if flagged=true, an object {"type":"<grammar/spelling/conjugation/agreement/syntax/vocabulary${source.trim() ? "/faithfulness" : ""}>", "label":"<short label, in ${inLang(translation)}>", "comment":"<concise explanation of the correction, in ${inLang(translation)}>"}. Otherwise null.
-- "suggestion": if the sentence is correct but awkward or unnatural, propose a more fluent and natural reformulation. Otherwise null.
+- "suggestion": if the sentence is correct but awkward, heavy or unnatural, propose a more fluent and natural reformulation. Otherwise null.
 
-Write the "label" and "comment" fields in ${inLang(translation)}. Use these category labels in ${inLang(translation)}: grammar = "${labels.grammar}", spelling = "${labels.spelling}", conjugation = "${labels.conjugation}", agreement = "${labels.agreement}", syntax = "${labels.syntax}", vocabulary = "${labels.vocabulary}".
+Use these category labels in ${inLang(translation)}: grammar = "${labels.grammar}", spelling = "${labels.spelling}", conjugation = "${labels.conjugation}", agreement = "${labels.agreement}", syntax = "${labels.syntax}", vocabulary = "${labels.vocabulary}".
 
 Respond ONLY in JSON: {"segments":[...]}`;
 }

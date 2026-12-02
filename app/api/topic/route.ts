@@ -45,14 +45,14 @@ export async function POST(req: Request) {
   }
 
   const instruction = mode === "speaking"
-    ? `Propose UN sujet de présentation orale ${inLang(target)} (1 à 2 phrases), adapté à un enregistrement d'une à deux minutes, où l'apprenant présente le thème du texte puis donne son opinion personnelle. Le sujet doit être adapté à un apprenant ${levelPhrase}.
+    ? `Propose UN sujet de présentation orale ${inLang(target)} (1 à 2 phrases), pour un enregistrement d'une à deux minutes où l'apprenant présente le thème du texte puis donne son opinion personnelle, adapté à un apprenant ${levelPhrase}.
 
 Réponds UNIQUEMENT en JSON : {"topic":"<sujet>"}`
     : mode === "journal"
-    ? `Propose UN sujet d'écriture de journal intime ${inLang(target)} (1 à 2 phrases), une question ouverte qui invite l'apprenant à réfléchir à sa journée, ses émotions, ses projets ou ses souvenirs. Le sujet doit être adapté à un niveau ${levelPhrase}.
+    ? `Propose UN sujet d'écriture de journal intime ${inLang(target)} (1 à 2 phrases), une question ouverte invitant l'apprenant à réfléchir à sa journée, ses émotions, ses projets ou ses souvenirs, adapté à un apprenant ${levelPhrase}.
 
 Réponds UNIQUEMENT en JSON : {"topic":"<sujet>"}`
-    : `Propose UN sujet de rédaction (une question ouverte, ${inLang(target)}, 1 à 2 phrases) qui invite l'apprenant à donner son avis argumenté sur le thème du texte. Le sujet doit être adapté à un apprenant ${levelPhrase}.
+    : `Propose UN sujet de rédaction (une question ouverte, ${inLang(target)}, 1 à 2 phrases) invitant l'apprenant à donner son avis argumenté sur le thème du texte, adapté à un apprenant ${levelPhrase}.
 
 Réponds UNIQUEMENT en JSON : {"topic":"<sujet>"}`;
 

@@ -4,20 +4,22 @@ import { inLang, apiMessage, type LangCode } from "@/lib/languages";
 
 export const runtime = "nodejs";
 
-/** Example part-of-speech labels shown to the model, in the target language. */
-function posExamples(target: LangCode): string {
-  switch (target) {
-    case "fr":
-      return "verbe / nom m. / nom f. / adjectif / adverbe / expression…";
-    case "en":
-      return "verb / noun (m.) / noun (f.) / adjective / adverb / phrase…";
-    case "de":
-      return "Verb / Substantiv, n. / Substantiv, m. / Substantiv, f. / Adjektiv / Adverb / Ausdruck…";
-    case "zh":
-      return "动词 / 名词（阳） / 名词（阴） / 形容词 / 副词 / 短语…";
-    default:
-      return "verbe / nom / adjectif…";
-  }
+/** Example part-of-speech labels shown to the model, in the UI language and with the target's genders. */
+function posExamples(target: LangCode, ui: LangCode): string {
+  const nouns: Record<LangCode, string> =
+    target === "fr"
+      ? { fr: "nom m. / nom f.", en: "noun (m.) / noun (f.)", de: "Substantiv, m. / Substantiv, f.", zh: "名词（阳）/名词（阴）" }
+      : target === "de"
+      ? { fr: "nom m. / nom f. / nom n.", en: "noun (m.) / noun (f.) / noun (n.)", de: "Substantiv, m. / Substantiv, f. / Substantiv, n.", zh: "名词（阳）/名词（阴）/名词（中）" }
+      : { fr: "nom", en: "noun", de: "Substantiv", zh: "名词" };
+  const parts: Record<LangCode, { verb: string; adj: string; adv: string; phrase: string }> = {
+    fr: { verb: "verbe", adj: "adjectif", adv: "adverbe", phrase: "expression" },
+    en: { verb: "verb", adj: "adjective", adv: "adverb", phrase: "phrase" },
+    de: { verb: "Verb", adj: "Adjektiv", adv: "Adverb", phrase: "Ausdruck" },
+    zh: { verb: "动词", adj: "形容词", adv: "副词", phrase: "短语" },
+  };
+  const p = parts[ui] ?? parts.en;
+  return `${p.verb} / ${nouns[ui]} / ${p.adj} / ${p.adv} / ${p.phrase}…`;
 }
 
 interface DictionaryEntry {
@@ -75,7 +77,7 @@ ${target === "de" ? "\nSi le mot est un préfixe séparable ou une forme conjugu
 Réponds UNIQUEMENT en JSON :
 {
   "base": "<forme de base du mot, ${inLang(target)}${target === "de" ? ", en respectant la MAJUSCULE des noms allemands (ex. « Hund », « die Schule »)" : ""}>",
-  "pos": "<${posExamples(ui)}>",
+  "pos": "<${posExamples(target, ui)}>",
   "translation": "<traduction ${inLang(translation)} du mot DANS CE CONTEXTE>",
   "def": "<brève explication ${inLang(translation)} du sens du mot dans ce contexte>",
   "example": "<exemple d'utilisation ${inLang(target)}, ou null>"

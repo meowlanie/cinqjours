@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   if (target === "fr") {
     prompt = `${professorOf(target)}. Évalue les réponses d'un apprenant à des exercices ${inLang(target)} (niveau ${levelPhrase}).
 
-Pour chaque réponse, juge si elle est CORRECTE ou APPROPRIÉE (équivalence de sens acceptée, pas de correspondance exacte exigée), notamment pour les questions ouvertes (expliquer un mot avec ses propres mots, traduction, construction de phrase, synonymes). Sois tolérant sur la forme si le sens est juste.${translation === "en" ? " Pour les réponses rédigées en anglais (traduction, etc.), accepte indifféremment l'orthographe américaine et britannique (ex. color/colour, organize/organise, recognize/recognise) : une variante orthographique seule n'est pas une erreur." : ""}
+Pour chaque réponse, juge si elle est correcte ou appropriée : une équivalence de sens suffit, sans correspondance exacte, notamment pour les questions ouvertes (expliquer un mot avec ses propres mots, traduction, construction de phrase, synonymes).${translation === "en" ? " Pour les réponses rédigées en anglais (traduction, etc.), accepte indifféremment l'orthographe américaine et britannique (ex. color/colour, organize/organise, recognize/recognise) : une variante orthographique seule n'est pas une erreur." : ""}
 
 ${list}
 
@@ -74,7 +74,7 @@ Rédige chaque "feedback" en ${feedbackLang} : explication brève et claire de l
   } else {
     prompt = `${professorOf(target)}. Evaluate a learner's answers to ${inLang(target)} exercises (level ${levelPhrase}).
 
-For each answer, judge whether it is CORRECT or ACCEPTABLE (sense equivalence is accepted, exact wording is not required), especially for open-ended questions (explaining a word in one's own words, translation, sentence building, synonyms). Be tolerant on form if the meaning is correct.
+For each answer, judge whether it is correct or acceptable: sense equivalence is enough, exact wording is not required, especially for open-ended questions (explaining a word in one's own words, translation, sentence building, synonyms).
 ${enSpellingNote}
 ${list}
 
@@ -103,8 +103,8 @@ Write each "feedback" in ${feedbackLang}: a brief, clear explanation of the expe
   } catch (err) {
     const status = (err as { status?: number })?.status;
     if (status === 429) {
-      return NextResponse.json({ results: items.map(() => ({ correct: false, feedback: "Quota dépassé." })) }, { status: 429 });
+      return NextResponse.json({ results: items.map(() => ({ correct: false, feedback: apiMessage(target, "quota") })) }, { status: 429 });
     }
-    return NextResponse.json({ results: items.map(() => ({ correct: false, feedback: "Évaluation indisponible." })) });
+    return NextResponse.json({ results: items.map(() => ({ correct: false, feedback: apiMessage(target, "eval_unavailable") })) });
   }
 }

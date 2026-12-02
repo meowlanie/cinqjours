@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     const raw = await aiChat([
       {
         role: "user",
-        content: `Traduis la phrase suivante (${inLang(sourceLang)}) vers ${llmName(targetLang)} (${llmName(targetLang)} naturel et fidèle au sens)${targetLang === "en" ? " Utilise l'orthographe britannique." : ""} : "${sentence}"
+        content: `Traduis la phrase suivante (${inLang(sourceLang)}) en ${llmName(targetLang)}, de façon naturelle et fidèle au sens${targetLang === "en" ? ", en orthographe britannique" : ""} : "${sentence}"
 
 Réponds UNIQUEMENT en JSON : {"translation":"<traduction>"}`,
       },
