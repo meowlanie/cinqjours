@@ -2788,11 +2788,6 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
     try { writeLs(TOPIC_KEY, JSON.stringify({ sourceText, topic: trimmed })); } catch { /* ignore */ }
   };
 
-  const deleteTopic = () => {
-    setTopic("");
-    try { window.localStorage.removeItem(TOPIC_KEY); } catch { /* ignore */ }
-  };
-
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(TOPIC_KEY);
@@ -2833,8 +2828,7 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
           {regenerating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           {t("v90", "Régénérer le sujet")}
         </button>
-        {topic && <button onClick={deleteTopic} className="text-[11px] text-[#B08D57] hover:text-[#7a5f30]">{t("v106", "Supprimer")}</button>}
-        {!topicLoading && !topic && (
+        {!topicLoading && (
           <button
             onClick={() => { setDraftTopic(""); setEditingTopic(true); }}
             className="flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
@@ -3016,11 +3010,6 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
     try { writeLs(TOPIC_KEY, JSON.stringify({ sourceText, topic: trimmed })); } catch { /* ignore */ }
   };
 
-  const deleteTopic = () => {
-    setTopic("");
-    try { window.localStorage.removeItem(TOPIC_KEY); } catch { /* ignore */ }
-  };
-
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(TOPIC_KEY);
@@ -3074,8 +3063,7 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
           {regenerating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           {t("v90", "Régénérer le sujet")}
         </button>
-        {topic && <button onClick={deleteTopic} className="text-[11px] text-[#B08D57] hover:text-[#7a5f30]">{t("v106", "Supprimer")}</button>}
-        {!topicLoading && !topic && (
+        {!topicLoading && (
           <button
             onClick={() => { setDraftTopic(""); setEditingTopic(true); }}
             className="flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
