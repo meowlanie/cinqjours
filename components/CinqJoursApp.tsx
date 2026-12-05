@@ -195,8 +195,6 @@ function Recorder({ label, onRecorded, onAudioData, persistKey }: {
 }) {
   const [status, setStatus] = useState<string>("idle");
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [saved, setSaved] = useState<boolean>(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -218,7 +216,6 @@ function Recorder({ label, onRecorded, onAudioData, persistKey }: {
         if (cancelled || !dataUrl) return;
         setAudioUrl(dataUrl);
         setStatus("recorded");
-        setSaved(true);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -239,7 +236,6 @@ function Recorder({ label, onRecorded, onAudioData, persistKey }: {
         const url = URL.createObjectURL(blob);
         setAudioUrl(url);
         setStatus("recorded");
-        setSaved(false);
         stream.getTracks().forEach((t) => t.stop());
         if (onRecorded) onRecorded(url);
         blobToDataUrl(blob).then((dataUrl) => {
@@ -307,7 +303,6 @@ function Recorder({ label, onRecorded, onAudioData, persistKey }: {
     if (persistKey) deleteAudio(persistKey).catch(() => {});
     if (audioUrl) { try { URL.revokeObjectURL(audioUrl); } catch { /* ignore */ } }
     blobRef.current = null;
-    setSaved(false);
     setAudioUrl(null);
     setStatus("idle");
     setSeconds(0);
@@ -317,20 +312,6 @@ function Recorder({ label, onRecorded, onAudioData, persistKey }: {
     if (onAudioData) onAudioData(null);
   };
 
-  const save = async () => {
-    if (!persistKey || !blobRef.current) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const dataUrl = await blobToDataUrl(blobRef.current);
-      await putAudio(persistKey, dataUrl);
-      setSaved(true);
-    } catch {
-      setError(t("v9", "Enregistrement impossible à sauvegarder (stockage indisponible)."));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const togglePlay = () => {
     if (!audioRef.current) return;
@@ -1132,6 +1113,14 @@ function SourceView(props: SourceViewProps) {
     () => Object.keys(notes).filter((k) => k.split(/\s+/).length > 1),
     [notes]
   );
+  const lineHighlights = useMemo(
+    () =>
+      transcript.map((line) => ({
+        savedIdx: getSavedSentenceIndices(line.text, savedSentences),
+        notedIdx: getSavedSentenceIndices(line.text, notedSentences),
+      })),
+    [transcript, savedSentences, notedSentences]
+  );
 
   const hasTimestamps = transcript.some((l) => l.t);
 
@@ -1200,21 +1189,10 @@ function SourceView(props: SourceViewProps) {
   };
 
   useEffect(() => {
-    if (!sentencePopup) {
-      setSentenceTranslation(null);
-      return;
-    }
+    if (!sentencePopup) return;
     const cached = transCache.current[sentencePopup.text];
-    if (cached) {
-      setSentenceTranslation(cached);
-      setSentenceTranslationLoading(false);
-      setSentenceAiUnavailable(false);
-      return;
-    }
+    if (cached) return;
     let cancelled = false;
-    setSentenceTranslation(null);
-    setSentenceTranslationLoading(true);
-    setSentenceAiUnavailable(false);
     fetch("/api/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1259,7 +1237,7 @@ function SourceView(props: SourceViewProps) {
     await onImport(url);
   };
 
-  const handleMouseUp = useCallback(() => {
+  const handleMouseUp = () => {
     const sel = window.getSelection();
     const text = sel && sel.toString().trim();
     if (text && text.length > 1) {
@@ -1278,7 +1256,7 @@ function SourceView(props: SourceViewProps) {
     } else {
       setSentencePopup(null);
     }
-  }, []);
+  };
 
   const lookupWord = async (word: string, sentence: string, pos: { x: number; y: number }) => {
     const clean = word.replace(/^[.,!?;:«»"'()…]+/, "").replace(/[.,!?;:«»"'()…]+$/, "");
@@ -1539,9 +1517,11 @@ function SourceView(props: SourceViewProps) {
               />
             </div>
           ) : transcript.length > 0 ? (
-            transcript.map((line, i) => {
-              const savedIdx = getSavedSentenceIndices(line.text, savedSentences);
-              const notedIdx = getSavedSentenceIndices(line.text, notedSentences);
+            lineHighlights.map((hl, i) => {
+              const line = transcript[i];
+              if (!line) return null;
+              const savedIdx = hl.savedIdx;
+              const notedIdx = hl.notedIdx;
               let wordPos = 0;
               const targetLang = getLangCodes().targetLang;
               return (
@@ -2257,7 +2237,19 @@ function Flashcard({ idx, flipped, setFlipped, front, back, frontBg, backBg, pad
 }
 
 function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCorrections, removeVocabByWord }: { vocab: { word: string; def: string; context?: string; translation?: string; type?: string; sourceId?: string; targetLang?: string }[]; sourceText: string; addVocab: (e: { word: string; def: string; context?: string; type?: "vocab" | "phrase" | "correction" }) => void; currentSourceId: string | null; level: string; savedCorrections?: Set<string>; removeVocabByWord?: (word: string) => void; }) {
-  const [questions, setQuestions] = useState<Question[]>([]);
+  const STORAGE_KEY = `cj-jour3-v2-${resourceSegment(currentSourceId)}`;
+  const loadSaved = () => {
+    if (typeof window === "undefined" || !sourceText.trim()) return null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved.questions) && saved.questions.length) return saved as { questions: Question[]; answers?: Record<number, string>; checked?: boolean };
+    } catch { /* ignore */ }
+    return null;
+  };
+  const initialSaved = loadSaved();
+  const [questions, setQuestions] = useState<Question[]>(initialSaved?.questions ?? []);
   const [generating, setGenerating] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -2291,40 +2283,15 @@ function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCo
     return map;
   }, [questions]);
 
-  const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [checked, setChecked] = useState(false);
+  const [answers, setAnswers] = useState<Record<number, string>>(initialSaved?.answers ?? {});
+  const [checked, setChecked] = useState(Boolean(initialSaved?.checked));
   const [checking, setChecking] = useState(false);
   const [evaluations, setEvaluations] = useState<Record<number, { correct: boolean; feedback: string }>>({});
   const [flashcardMode, setFlashcardMode] = useState<"recall" | "recognise">("recall");
   const [flashcardSize, setFlashcardSize] = useState<"sm" | "md" | "lg">("md");
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
-  const loadedSaved = useRef(false);
+  const loadedSaved = useRef(Boolean(initialSaved));
   const generateId = useRef(0);
-
-  const STORAGE_KEY = `cj-jour3-v2-${resourceSegment(currentSourceId)}`;
-
-  useEffect(() => {
-    loadedSaved.current = false;
-    if (!sourceText.trim()) {
-      setQuestions([]);
-      setAnswers({});
-      setChecked(false);
-      setEvaluations({});
-      return;
-    }
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (Array.isArray(saved.questions) && saved.questions.length) {
-          setQuestions(saved.questions);
-          setAnswers(saved.answers || {});
-          setChecked(saved.checked || false);
-          loadedSaved.current = true;
-        }
-      }
-    } catch { /* ignore */ }
-  }, [sourceText, STORAGE_KEY]);
 
   useEffect(() => {
     if (!loadedSaved.current) return;
@@ -2739,15 +2706,26 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
     setSelfMode(false);
   };
 
-  const [topic, setTopic] = useState<string>("");
-  const [topicLoading, setTopicLoading] = useState(true);
-  const [regenerating, setRegenerating] = useState(false);
-  const [editingTopic, setEditingTopic] = useState(false);
-  const [draftTopic, setDraftTopic] = useState("");
-
   const TOPIC_KEY = `cj-topic-writing-${resourceSegment(sourceId)}`;
 
   const fallbackTopic = `${t("v150","En vous inspirant du texte source")}${sourceTitle ? ` (« ${sourceTitle} »)` : ""}${t("v151",", écrivez un texte de 120 à 180 mots où vous donnez votre propre avis sur le sujet. Justifiez avec un exemple personnel ou observé.")}`;
+
+  const cachedWritingTopic = (() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const raw = window.localStorage.getItem(TOPIC_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved?.topic) return String(saved.topic);
+      }
+    } catch { /* ignore */ }
+    return "";
+  })();
+  const [topic, setTopic] = useState<string>(cachedWritingTopic);
+  const [topicLoading, setTopicLoading] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [draftTopic, setDraftTopic] = useState("");
 
   const generateTopic = async (manual = false) => {
     if (!sourceText.trim()) {
@@ -2789,20 +2767,27 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
   };
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(TOPIC_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (saved.topic) {
-          setTopic(saved.topic);
-          setTopicLoading(false);
-          return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = window.localStorage.getItem(TOPIC_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved.topic) {
+            if (!cancelled) { setTopic(saved.topic); setTopicLoading(false); }
+            return;
+          }
         }
+      } catch { /* ignore */ }
+      if (!sourceText.trim()) {
+        if (!cancelled) setTopicLoading(false);
+        return;
       }
-    } catch { /* ignore */ }
-    generateTopic();
+      if (!cancelled) await generateTopic();
+    })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceText]);
+  }, [sourceText, TOPIC_KEY]);
 
   return (
     <div className="cj-fade-in space-y-5">
@@ -2961,15 +2946,25 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
     return () => clearTimeout(t);
   }, [errorToast]);
 
-  const [topic, setTopic] = useState<string>("");
-  const [topicLoading, setTopicLoading] = useState(true);
-  const [regenerating, setRegenerating] = useState(false);
-  const [editingTopic, setEditingTopic] = useState(false);
-  const [draftTopic, setDraftTopic] = useState("");
-
   const TOPIC_KEY = `cj-topic-speaking-${resourceSegment(sourceId)}`;
 
   const fallbackTopic = `${t("v152","Enregistrez une mini-présentation d'une à deux minutes sur le sujet")}${sourceTitle ? ` (« ${sourceTitle} »)` : ""}${t("v153"," : présentez-le comme à un ami, puis donnez votre opinion personnelle.")}`;
+  const cachedSpeakingTopic = (() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const raw = window.localStorage.getItem(TOPIC_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved?.topic) return String(saved.topic);
+      }
+    } catch { /* ignore */ }
+    return "";
+  })();
+  const [topic, setTopic] = useState<string>(cachedSpeakingTopic);
+  const [topicLoading, setTopicLoading] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [draftTopic, setDraftTopic] = useState("");
 
   const generateTopic = async (manual = false) => {
     if (!sourceText.trim()) {
@@ -3022,9 +3017,13 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
         }
       }
     } catch { /* ignore */ }
+    if (!sourceText.trim()) {
+      setTopicLoading(false);
+      return;
+    }
     generateTopic();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceText]);
+  }, [sourceText, TOPIC_KEY]);
 
   useEffect(() => {
     try {

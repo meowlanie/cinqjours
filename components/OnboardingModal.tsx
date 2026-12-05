@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSettings } from "@/lib/settings";
 import {
   UI_LANGUAGES,
@@ -58,11 +58,7 @@ export function OnboardingModal() {
   const [target, setTarget] = useState<LangCode>("en");
   const [trans, setTrans] = useState<LangCode>("en");
   const [level, setLevel] = useState<Level>("advanced");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
 
   if (!mounted) return null;
   if (onboarded) return null;
