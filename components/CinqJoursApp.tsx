@@ -1101,6 +1101,10 @@ interface PopupEntry {
   aiUnavailable?: boolean;
 }
 
+function segmentZhWords(text: string): { segment: string }[] {
+  return Array.from(new Intl.Segmenter("zh", { granularity: "word" }).segment(text));
+}
+
 function SourceView(props: SourceViewProps) {
   const {
     url, setUrl, videoId, setVideoId, transcript, onTranscriptChange,
@@ -1113,17 +1117,8 @@ function SourceView(props: SourceViewProps) {
     () => Object.keys(notes).filter((k) => k.split(/\s+/).length > 1),
     [notes]
   );
-  const lineHighlights = useMemo(
-    () =>
-      transcript.map((line) => ({
-        savedIdx: getSavedSentenceIndices(line.text, savedSentences),
-        notedIdx: getSavedSentenceIndices(line.text, notedSentences),
-      })),
-    [transcript, savedSentences, notedSentences]
-  );
 
   const hasTimestamps = transcript.some((l) => l.t);
-
   const [showPinyin, setShowPinyin] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
@@ -1517,11 +1512,9 @@ function SourceView(props: SourceViewProps) {
               />
             </div>
           ) : transcript.length > 0 ? (
-            lineHighlights.map((hl, i) => {
-              const line = transcript[i];
-              if (!line) return null;
-              const savedIdx = hl.savedIdx;
-              const notedIdx = hl.notedIdx;
+            transcript.map((line, i) => {
+              const savedIdx = getSavedSentenceIndices(line.text, savedSentences);
+              const notedIdx = getSavedSentenceIndices(line.text, notedSentences);
               let wordPos = 0;
               const targetLang = getLangCodes().targetLang;
               return (
@@ -1529,35 +1522,33 @@ function SourceView(props: SourceViewProps) {
                   {line.t && <span className="cj-mono mt-1 w-10 shrink-0 text-[11px] text-[#B08D57]">{line.t}</span>}
                   <p className="flex-1 leading-relaxed text-[var(--text)]">
                     {targetLang === "zh" ? (
-                      Array.from(new Intl.Segmenter("zh", { granularity: "word" }).segment(line.text)).map(
-                        ({ segment }, j) => {
-                          const idx = wordPos++;
-                          const isSavedWord = savedWords.has(stripPunct(segment));
-                          const hasNote = notes[stripPunct(segment)];
-                          const inSavedSentence = savedIdx.has(idx);
-                          const inNotedSentence = notedIdx.has(idx);
-                          let cls = "";
-                          if (isSavedWord) cls = "bg-[#B08D5755]";
-                          else if (hasNote) cls = "bg-[#4A90D955]";
-                          else if (inSavedSentence) cls = "bg-[#B08D5733]";
-                          else if (inNotedSentence) cls = "bg-[#4A90D933]";
-                          return (
-                            <span key={j} className="inline-flex flex-col items-center">
-                              {showPinyin && (
-                                <span className="text-[10px] text-[var(--text-muted)] leading-none">
-                                  {pinyin(segment, { toneType: "symbol", type: "string" })}
-                                </span>
-                              )}
-                              <span
-                                onClick={(e) => onWordClick(e, segment, line.text)}
-                                className={`cursor-pointer transition hover:bg-[#C1974B33] ${cls}`}
-                              >
-                                {segment}
+                      segmentZhWords(line.text).map(({ segment }, j) => {
+                        const idx = wordPos++;
+                        const isSavedWord = savedWords.has(stripPunct(segment));
+                        const hasNote = notes[stripPunct(segment)];
+                        const inSavedSentence = savedIdx.has(idx);
+                        const inNotedSentence = notedIdx.has(idx);
+                        let cls = "";
+                        if (isSavedWord) cls = "bg-[#B08D5755]";
+                        else if (hasNote) cls = "bg-[#4A90D955]";
+                        else if (inSavedSentence) cls = "bg-[#B08D5733]";
+                        else if (inNotedSentence) cls = "bg-[#4A90D933]";
+                        return (
+                          <span key={j} className="inline-flex flex-col items-center">
+                            {showPinyin && (
+                              <span className="text-[10px] text-[var(--text-muted)] leading-none">
+                                {pinyin(segment, { toneType: "symbol", type: "string" })}
                               </span>
+                            )}
+                            <span
+                              onClick={(e) => onWordClick(e, segment, line.text)}
+                              className={`cursor-pointer transition hover:bg-[#C1974B33] ${cls}`}
+                            >
+                              {segment}
                             </span>
-                          );
-                        }
-                      )
+                          </span>
+                        );
+                      })
                     ) : (
                       line.text.split(/(\s+)/).map((token, j) => {
                         if (token.trim() === "") {
@@ -3006,22 +2997,14 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
   };
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(TOPIC_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (saved.topic) {
-          setTopic(saved.topic);
-          setTopicLoading(false);
-          return;
-        }
-      }
-    } catch { /* ignore */ }
-    if (!sourceText.trim()) {
-      setTopicLoading(false);
-      return;
-    }
-    generateTopic();
+    if (topic) return;
+    if (!sourceText.trim()) return;
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (!cancelled) await generateTopic();
+    })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceText, TOPIC_KEY]);
 
@@ -4406,16 +4389,21 @@ export function CinqJoursApp(props: {
   lsKey: string;
 }) {
   const { resources, setResources, lsKey } = props;
-  const lastRes = resources[0];
+  const initialRes = (() => {
+    if (resources.length === 0) return undefined;
+    const savedId = readLastSourceId();
+    const saved = savedId ? resources.find((r) => String(r.video_id) === savedId) : undefined;
+    return saved ?? resources[0];
+  })();
   const { level, targetLang } = useSettings();
   const [view, setView] = useState<string | number>("source");
   const boundedViews = view === "resources" || view === 2 || view === "journal" || view === "carnet";
-  const [url, setUrl] = useState(() => String(lastRes?.url ?? ""));
-  const [videoId, setVideoId] = useState<string | null>(() => (lastRes ? String(lastRes.video_id) : null));
-  const [sourceType, setSourceType] = useState<"video" | "text" | null>(() => (lastRes ? (lastRes.type === "text" ? "text" : "video") : null));
-  const [videoTitle, setVideoTitle] = useState<string | null>(() => (lastRes?.title ? String(lastRes.title) : null));
+  const [url, setUrl] = useState(() => String(initialRes?.url ?? ""));
+  const [videoId, setVideoId] = useState<string | null>(() => (initialRes ? String(initialRes.video_id) : null));
+  const [sourceType, setSourceType] = useState<"video" | "text" | null>(() => (initialRes ? (initialRes.type === "text" ? "text" : "video") : null));
+  const [videoTitle, setVideoTitle] = useState<string | null>(() => (initialRes?.title ? String(initialRes.title) : null));
   const [transcript, setTranscript] = useState<{ t: string; text: string }[]>(() => {
-    const t = lastRes?.transcript as { t: string; text: string }[] | undefined;
+    const t = initialRes?.transcript as { t: string; text: string }[] | undefined;
     if (Array.isArray(t) && t.length > 0) return t;
     return [];
   });
@@ -4424,13 +4412,23 @@ export function CinqJoursApp(props: {
   const [videoWidth, setVideoWidth] = useState(100);
   const [vocab, setVocab] = useState<{ word: string; def: string; context?: string; translation?: string; sourceId?: string; surface?: string; type?: "vocab" | "phrase" | "correction"; targetLang?: string }[]>(() => {
     if (typeof window === "undefined") return [];
+    let list: { word: string; def: string; context?: string; translation?: string; sourceId?: string; surface?: string; type?: "vocab" | "phrase" | "correction"; targetLang?: string }[] = [];
     try {
       const raw = window.localStorage.getItem(lsKey);
-      if (!raw) return [];
-      return JSON.parse(raw) as { word: string; def: string; context?: string; translation?: string; sourceId?: string; surface?: string; type?: "vocab" | "phrase" | "correction"; targetLang?: string }[];
+      if (raw) list = JSON.parse(raw) as typeof list;
     } catch {
       return [];
     }
+    // One-time migration: cards saved before per-language tagging carry a stale
+    // `targetLang`, so re-tag all existing cards to the current target language.
+    try {
+      if (!window.localStorage.getItem("cj-carnet-lang-v2")) {
+        const lang = getLangCodes().targetLang;
+        list = list.map((v) => (v.targetLang === lang ? v : { ...v, targetLang: lang }));
+        writeLs("cj-carnet-lang-v2", "1");
+      }
+    } catch { /* ignore */ }
+    return list;
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>(() => {
@@ -4443,14 +4441,16 @@ export function CinqJoursApp(props: {
     }
   });
 
-  const [frdicConnected, setFrdicConnected] = useState(false);
+  const [frdicConn, setFrdicConn] = useState<{ id: string | null; connected: boolean }>({ id: null, connected: false });
   const [frdicMode, setFrdicMode] = useState<"push" | "two-way">("push");
   const [frdicBusy, setFrdicBusy] = useState(false);
-  const frdicConnectedRef = useRef(false);
-  useEffect(() => { frdicConnectedRef.current = frdicConnected; }, [frdicConnected]);
 
   const activeDict = dictProviderForTarget(targetLang);
   const activeId = activeDict?.id ?? null;
+  const frdicConnected = frdicConn.id === activeId && frdicConn.connected;
+
+  const frdicConnectedRef = useRef(false);
+  useEffect(() => { frdicConnectedRef.current = frdicConnected; }, [frdicConnected]);
 
   const [toast, setToast] = useState<string | null>(null);
   const [importHint, setImportHint] = useState<string | null>(null);
@@ -4462,41 +4462,6 @@ export function CinqJoursApp(props: {
     const t = setTimeout(() => setToast(null), 2500);
     return () => clearTimeout(t);
   }, [toast]);
-
-  const hasRestoredRef = useRef(false);
-  useEffect(() => {
-    if (hasRestoredRef.current) return;
-    if (resources.length === 0) return;
-    const savedId = readLastSourceId();
-    if (savedId) {
-      const found = resources.find((r) => String(r.video_id) === savedId);
-      if (found) {
-        const fid = String(found.video_id);
-        if (fid !== videoId) {
-          setVideoId(fid);
-          setUrl(String(found.url ?? ""));
-          setVideoTitle(found.title ? String(found.title) : null);
-          setSourceType(found.type === "text" ? "text" : "video");
-          const t = found.transcript as { t: string; text: string }[] | undefined;
-          if (Array.isArray(t) && t.length > 0) setTranscript(t);
-          else setTranscript([]);
-        }
-        hasRestoredRef.current = true;
-        return;
-      }
-    }
-    if (!videoId && resources[0]) {
-      const f = resources[0] as Record<string, unknown>;
-      const fid = String((f as { video_id: unknown }).video_id);
-      setVideoId(fid);
-      setUrl(String(f.url ?? ""));
-      setVideoTitle(f.title ? String(f.title) : null);
-      setSourceType((f as { type: unknown }).type === "text" ? "text" : "video");
-      const t = f.transcript as { t: string; text: string }[] | undefined;
-      if (Array.isArray(t) && t.length > 0) setTranscript(t);
-    }
-    hasRestoredRef.current = true;
-  }, [resources]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One-time migration: older builds stored day state under global keys.
   // Attach them to the last-active resource (legacy keys had no resource id,
@@ -4521,26 +4486,6 @@ export function CinqJoursApp(props: {
       });
   }, [resources]);
 
-  // One-time migration: cards saved before per-language tagging carry a stale
-  // `targetLang` (the earlier backfill persisted the page-load language, not
-  // the user's real one), so the Carnet hid them. Re-tag ALL existing cards to
-  // the user's current target language, overwriting the stale tags, then never
-  // run again. The persist effect saves the result.
-  const hasCarnetMigratedRef = useRef(false);
-  useEffect(() => {
-    if (hasCarnetMigratedRef.current) return;
-    try {
-      if (window.localStorage.getItem("cj-carnet-lang-v2")) {
-        hasCarnetMigratedRef.current = true;
-        return;
-      }
-    } catch { /* ignore */ }
-    hasCarnetMigratedRef.current = true;
-    const lang = getLangCodes().targetLang;
-    setVocab((prev) => prev.map((v) => (v.targetLang === lang ? v : { ...v, targetLang: lang })));
-    try { writeLs("cj-carnet-lang-v2", "1"); } catch { /* ignore */ }
-  }, []);
-
   // One-time migration: move correction/text keys from
   // cj-(correction|text)-<task>-<target>-<ui>-<src> to the simpler
   // source-scoped cj-(correction|text)-<task>-<src> format so corrections
@@ -4560,7 +4505,6 @@ export function CinqJoursApp(props: {
   }, []);
 
   useEffect(() => {
-    if (!hasRestoredRef.current && !videoId) return;
     if (videoId) rememberSourceId(videoId);
     else {
       try { window.localStorage.removeItem(LS_LAST_SOURCE); } catch { /* ignore */ }
@@ -4584,10 +4528,7 @@ export function CinqJoursApp(props: {
   }, [notes]);
 
   useEffect(() => {
-    if (!activeId) {
-      setFrdicConnected(false);
-      return;
-    }
+    if (!activeId) return;
     let cancelled = false;
     (async () => {
       try {
@@ -4595,7 +4536,7 @@ export function CinqJoursApp(props: {
         if (res.ok) {
           const d = await res.json();
           if (!cancelled) {
-            setFrdicConnected(Boolean(d.connected));
+            setFrdicConn({ id: activeId, connected: Boolean(d.connected) });
             if (d.mode === "push" || d.mode === "two-way") setFrdicMode(d.mode);
           }
         }
@@ -4771,7 +4712,7 @@ export function CinqJoursApp(props: {
         setToast(msg);
         return { ok: false, error: msg };
       }
-      setFrdicConnected(true);
+      setFrdicConn({ id: activeId, connected: true });
       setFrdicMode(mode);
       setFrdicBusy(false);
       setToast(t("v134", "Compte connecté."));
@@ -4801,7 +4742,7 @@ export function CinqJoursApp(props: {
         setToast(msg);
         return { ok: false, error: msg };
       }
-      setFrdicConnected(true);
+      setFrdicConn({ id: activeId, connected: true });
       setFrdicMode(mode);
       setFrdicBusy(false);
       setToast(t("v137", "Paramètres enregistrés."));
@@ -4820,7 +4761,7 @@ export function CinqJoursApp(props: {
     } catch {
       // ignore
     }
-    setFrdicConnected(false);
+    setFrdicConn({ id: activeId, connected: false });
     setFrdicMode("push");
     setToast(t("v138", "Déconnecté."));
   };

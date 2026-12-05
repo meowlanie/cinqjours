@@ -22,39 +22,44 @@ function readLs<T>(key: string, fallback: T): T {
 
 export default function Page() {
   const [resources, setResources] = useState<Record<string, unknown>[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // Primary local store is IndexedDB (large quota). Migrate any legacy
-      // localStorage data once so existing resources aren't lost.
-      let local = await loadResourceStore();
-      if (local.length === 0) {
-        const legacy = readLs<Record<string, unknown>[]>(LS_RESOURCES, []);
-        if (legacy.length > 0) {
-          local = legacy;
-          await saveResourceStore(legacy);
-          try {
-            window.localStorage.removeItem(LS_RESOURCES);
-          } catch {
-            /* ignore */
+      try {
+        // Primary local store is IndexedDB (large quota). Migrate any legacy
+        // localStorage data once so existing resources aren't lost.
+        let local = await loadResourceStore();
+        if (local.length === 0) {
+          const legacy = readLs<Record<string, unknown>[]>(LS_RESOURCES, []);
+          if (legacy.length > 0) {
+            local = legacy;
+            await saveResourceStore(legacy);
+            try {
+              window.localStorage.removeItem(LS_RESOURCES);
+            } catch {
+              /* ignore */
+            }
           }
         }
-      }
-      const remote = supabaseConfigured ? await loadResources() : null;
-      if (cancelled) return;
-      if (remote && remote.length > 0) {
-        // Supabase is canonical. Merge any local-only entries (e.g. added while
-        // offline) so nothing is lost on refresh.
-        const byId = new Map<string, Record<string, unknown>>();
-        for (const r of remote) byId.set(String(r.video_id), r);
-        for (const r of local) {
-          const id = String(r.video_id);
-          if (!byId.has(id)) byId.set(id, r);
+        const remote = supabaseConfigured ? await loadResources() : null;
+        if (cancelled) return;
+        if (remote && remote.length > 0) {
+          // Supabase is canonical. Merge any local-only entries (e.g. added while
+          // offline) so nothing is lost on refresh.
+          const byId = new Map<string, Record<string, unknown>>();
+          for (const r of remote) byId.set(String(r.video_id), r);
+          for (const r of local) {
+            const id = String(r.video_id);
+            if (!byId.has(id)) byId.set(id, r);
+          }
+          setResources(Array.from(byId.values()));
+        } else if (local.length > 0) {
+          setResources(local);
         }
-        setResources(Array.from(byId.values()));
-      } else if (local.length > 0) {
-        setResources(local);
+      } finally {
+        if (!cancelled) setLoaded(true);
       }
     })();
     return () => {
@@ -78,11 +83,13 @@ export default function Page() {
 
   return (
     <SettingsProvider>
-      <CinqJoursApp
-        resources={resources}
-        setResources={persistResources}
-        lsKey={LS_VOCAB}
-      />
+      {loaded && (
+        <CinqJoursApp
+          resources={resources}
+          setResources={persistResources}
+          lsKey={LS_VOCAB}
+        />
+      )}
       <OnboardingModal />
     </SettingsProvider>
   );
