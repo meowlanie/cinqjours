@@ -6,6 +6,7 @@ import { loadResourceStore, saveResourceStore } from "@/lib/resourceStore";
 import { CinqJoursApp } from "@/components/CinqJoursApp";
 import { SettingsProvider } from "@/lib/settings";
 import { OnboardingModal } from "@/components/OnboardingModal";
+import { SyncBoot } from "@/components/SyncBoot";
 
 const LS_RESOURCES = "cj-resources";
 const LS_VOCAB = "cj-vocab";
@@ -83,6 +84,7 @@ export default function Page() {
 
   return (
     <SettingsProvider>
+      <SyncBoot />
       {loaded && (
         <CinqJoursApp
           resources={resources}

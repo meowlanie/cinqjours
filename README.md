@@ -33,4 +33,17 @@ Write daily entries with AI correction, and record them as audio.
 
 Cinq jours supports four languages — French, German, English, and Chinese — for the target language, translation language, and interface, so you can mix and match based on what you're learning and how you think.
 
-[Try Cinq jours →](https://cinq-jours.vercel.app)
+[Try Cinq jours →](https://cinqjours.app)
+
+## Google Drive sync
+
+Progress syncs between devices through the user's own Google Drive. There is no
+account system and no database: each browser holds one refresh token in an
+httpOnly cookie, and the app writes a single JSON document to the hidden
+`appDataFolder` (scope `drive.appdata`). Voice recordings do not sync.
+
+Sync runs when the app opens, when it regains focus, about 8 seconds after an
+edit, every 60 seconds while open, and from **Sync now** in settings. It is not
+live: two devices open at the same time reconcile on the next trigger. Merges are
+three-way and per item; the newest version wins, the older one is kept in a
+snapshot in Drive and can be downloaded from the conflict notice in settings.

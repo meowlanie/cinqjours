@@ -5130,6 +5130,27 @@ export function CinqJoursApp(props: {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [extensionOpen, setExtensionOpen] = useState(false);
 
+  // Returning from the Google sign-in redirect: reopen settings so the sync
+  // card is where the user left it. `denied` stays in the URL for SyncCard to
+  // read and strip, because it renders only once the modal mounts.
+  useEffect(() => {
+    let timer = 0;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const result = params.get("sync");
+      if (!result) return;
+      // Deferred: opening the modal is not a synchronous reaction to a render.
+      timer = window.setTimeout(() => setSettingsOpen(true), 0);
+      if (result === "denied" || result === "unavailable") return;
+      params.delete("sync");
+      const qs = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    } catch {
+      /* ignore */
+    }
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Browser storage went full: a write was dropped. Warn instead of losing data.
   const [storageFull, setStorageFull] = useState(readStorageFullFlag);
   useEffect(() => {

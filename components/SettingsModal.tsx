@@ -1,11 +1,14 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import Link from "next/link";
 import { X, Download, Save, Loader2 } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { UI_LANGUAGES, TARGET_LANGUAGES, TRANSLATION_LANGUAGES } from "@/lib/languages";
 import { Field, LangSelect, LevelPicker } from "@/components/LanguagePickers";
 import { collectBackup, restoreBackup, type BackupPayload } from "@/lib/storage";
+import { SyncCard } from "@/components/SyncCard";
+import { notifyImported } from "@/lib/sync/engine";
 
 export function SettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const {
@@ -21,6 +24,18 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   } = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"export" | "import" | null>(null);
+
+  // Settings had no Escape handler. SyncCard's recovery disclosure stops the
+  // event while it is open, so one Escape closes the disclosure, the next
+  // closes settings.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   const handleExport = async () => {
     if (busy) return;
@@ -51,6 +66,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       if (!window.confirm(t("v265", "Importing replaces your current data. Continue?"))) return;
       setBusy("import");
       await restoreBackup(payload);
+      notifyImported();
       window.location.reload();
     } catch {
       window.alert(t("v266", "Invalid backup file."));
@@ -66,11 +82,14 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-[var(--primary-text)] p-6 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-[var(--primary-text)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
       >
-        <div className="flex items-center justify-between">
-          <h2 className="cj-display text-2xl text-[var(--text)]">{t("settings.title", "Paramètres")}</h2>
+        <div className="flex shrink-0 items-center justify-between px-6 pt-6">
+          <h2 id="settings-title" className="cj-display text-2xl text-[var(--text)]">{t("settings.title", "Paramètres")}</h2>
           <button
             onClick={onClose}
             aria-label={t("settings.close", "Fermer")}
@@ -80,58 +99,70 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           </button>
         </div>
 
-        <div className="mt-5 space-y-4">
-          <Field label={t("settings.ui", "Langue de l'interface")}>
-            <LangSelect value={uiLocale} onChange={setUiLocale} options={UI_LANGUAGES} />
-          </Field>
-          <Field label={t("settings.target", "Langue à apprendre")}>
-            <LangSelect value={targetLang} onChange={setTargetLang} options={TARGET_LANGUAGES} />
-          </Field>
-          <Field label={t("settings.translation", "Langue de traduction")}>
-            <LangSelect
-              value={translationLang}
-              onChange={setTranslationLang}
-              options={TRANSLATION_LANGUAGES}
-            />
-          </Field>
-          <Field label={t("settings.level", "Niveau")}>
-            <LevelPicker value={level} onChange={setLevel} />
-          </Field>
-          <Field label={t("v261", "Données")}>
-            <div className="flex gap-2">
-              <button
-                onClick={handleExport}
-                disabled={!!busy}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
-              >
-                {busy === "export" ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-                {t("v262", "Exporter mes données")}
-              </button>
-              <button
-                onClick={() => fileRef.current?.click()}
-                disabled={!!busy}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
-              >
-                {busy === "import" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-                {t("v263", "Importer mes données")}
-              </button>
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={handleImportFile}
-            />
-          </Field>
+        <div className="cj-scrollbar min-h-0 flex-1 overflow-y-auto" style={{ scrollPaddingBottom: "16px" }}>
+          <div className="mt-5 space-y-4 px-6 py-5">
+            <Field label={t("settings.ui", "Langue de l'interface")}>
+              <LangSelect value={uiLocale} onChange={setUiLocale} options={UI_LANGUAGES} />
+            </Field>
+            <Field label={t("settings.target", "Langue à apprendre")}>
+              <LangSelect value={targetLang} onChange={setTargetLang} options={TARGET_LANGUAGES} />
+            </Field>
+            <Field label={t("settings.translation", "Langue de traduction")}>
+              <LangSelect
+                value={translationLang}
+                onChange={setTranslationLang}
+                options={TRANSLATION_LANGUAGES}
+              />
+            </Field>
+            <Field label={t("settings.level", "Niveau")}>
+              <LevelPicker value={level} onChange={setLevel} />
+            </Field>
+            <SyncCard />
+            <Field label={t("v261", "Données")}>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  onClick={handleExport}
+                  disabled={!!busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)] disabled:opacity-60 sm:flex-1"
+                >
+                  {busy === "export" ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                  {t("v262", "Exporter mes données")}
+                </button>
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  disabled={!!busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)] disabled:opacity-60 sm:flex-1"
+                >
+                  {busy === "import" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                  {t("v263", "Importer mes données")}
+                </button>
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={handleImportFile}
+              />
+            </Field>
+          </div>
         </div>
 
-        <button
-          onClick={onClose}
-          className="mt-6 w-full rounded-full bg-[var(--background)] py-3 text-sm font-medium text-[var(--primary-text)] shadow-lg transition hover:bg-[var(--background-hover)]"
-        >
-          {t("settings.done", "Terminé")}
-        </button>
+        <div className="shrink-0 px-6 pb-6 pt-1">
+          <Link
+            href="/privacy"
+            aria-label={t("privacy.settings.a11y", "Privacy policy")}
+            className="mb-2 block py-1 text-center text-xs text-[var(--text-muted)] underline-offset-2 transition hover:text-[var(--text)] hover:underline"
+          >
+            {t("privacy.settings.link", "Privacy")}
+          </Link>
+          <button
+            onClick={onClose}
+            className="w-full rounded-full bg-[var(--background)] py-3 text-sm font-medium text-[var(--primary-text)] shadow-lg transition hover:bg-[var(--background-hover)]"
+          >
+            {t("settings.done", "Terminé")}
+          </button>
+        </div>
       </div>
     </div>
   );
