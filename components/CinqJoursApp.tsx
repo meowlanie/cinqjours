@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment, type Dispatch, type SetStateAction } from "react";
+import Link from "next/link";
 import {
   BookMarked, Mic, Play, Square, Check, X, Plus, Volume2, Settings, Download,
   PenLine, MessageCircle, ChevronRight, Trash2, Link2,
@@ -5212,7 +5213,7 @@ export function CinqJoursApp(props: {
         </div>
       </header>
 
-      <div className="flex flex-col gap-0 px-3 pb-10 md:flex-row md:gap-2 md:px-6">
+      <div className="flex flex-col gap-0 px-3 pb-3 md:flex-row md:gap-2 md:px-6">
         <SideTabs view={view} setView={setView} />
           <main className={`flex min-w-0 flex-1 flex-col rounded-2xl bg-[var(--primary-text)] shadow-2xl ${boundedViews ? "max-h-[calc(500vh-9rem)] min-h-[780px]" : "min-h-[780px]"}`}>
           <div className={`flex-1 min-h-0 p-5 pb-6 md:p-9 ${boundedViews ? "overflow-y-auto cj-scrollbar" : ""}`}>
@@ -5287,6 +5288,15 @@ export function CinqJoursApp(props: {
             </div>
           )}
         </main>
+      </div>
+
+      <div className="px-5 pb-6 md:px-8">
+        <Link
+          href="/privacy"
+          className="cj-mono inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--primary-text)] opacity-85 transition hover:opacity-100 focus-visible:opacity-100 focus-visible:underline focus-visible:underline-offset-4"
+        >
+          {t("privacy.footer.link", "Privacy policy")}
+        </Link>
       </div>
 
       <VocabDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} vocab={vocab} currentSourceId={videoId} removeVocab={removeVocab} notes={notes} setNote={setNote} frdicConnected={frdicConnected} />
