@@ -310,7 +310,7 @@
   "privacy.title": "Confidentialité sur Cinq jours",
   "privacy.updated": "Dernière mise à jour : décembre 2026",
   "privacy.intro": "Cette page explique ce que Cinq jours garde dans votre navigateur, ce qui quitte votre appareil et les choix dont vous disposez.",
-  "privacy.who": "Cinq jours est un projet personnel de Melanie Sun. Il n'y a pas de compte utilisateur, et vos données d'apprentissage ne sont pas stockées sur nos serveurs, sauf si la bibliothèque partagée optionnelle est activée pour cette copie de l'application.",
+  "privacy.who": "Cinq jours est un projet personnel de Melanie Sun. Il n'y a pas de compte utilisateur, et vos données d'apprentissage ne sont pas stockées sur nos serveurs.",
   "privacy.device.title": "Ce qui reste sur votre appareil",
   "privacy.device.body": "Votre progression du jour, les notes du carnet, les mots enregistrés, les textes corrigés, les entrées de journal, les textes et transcriptions importés, les enregistrements vocaux, ainsi que vos réglages de langue et de niveau restent d'abord dans ce navigateur.",
   "privacy.device.storage": "Les petits éléments, comme la progression et les notes, utilisent le stockage local du navigateur. Les éléments plus volumineux, comme les textes importés et les enregistrements, utilisent IndexedDB, un espace de stockage du navigateur prévu pour les fichiers plus gros.",

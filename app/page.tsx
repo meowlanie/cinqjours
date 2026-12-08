@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { loadResources, saveResources, supabaseConfigured } from "@/lib/supabase";
 import { loadResourceStore, saveResourceStore } from "@/lib/resourceStore";
 import { CinqJoursApp } from "@/components/CinqJoursApp";
 import { SettingsProvider } from "@/lib/settings";
@@ -44,21 +43,8 @@ export default function Page() {
             }
           }
         }
-        const remote = supabaseConfigured ? await loadResources() : null;
         if (cancelled) return;
-        if (remote && remote.length > 0) {
-          // Supabase is canonical. Merge any local-only entries (e.g. added while
-          // offline) so nothing is lost on refresh.
-          const byId = new Map<string, Record<string, unknown>>();
-          for (const r of remote) byId.set(String(r.video_id), r);
-          for (const r of local) {
-            const id = String(r.video_id);
-            if (!byId.has(id)) byId.set(id, r);
-          }
-          setResources(Array.from(byId.values()));
-        } else if (local.length > 0) {
-          setResources(local);
-        }
+        if (local.length > 0) setResources(local);
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -77,7 +63,6 @@ export default function Page() {
       } catch {
         /* best-effort cache only; IndexedDB is the source of truth */
       }
-      void saveResources(resolved);
       return resolved;
     });
   };

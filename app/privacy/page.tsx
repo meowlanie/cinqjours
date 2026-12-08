@@ -85,7 +85,7 @@ export default function PrivacyPage() {
             <p>
               {tr(
                 "privacy.who",
-                "Cinq jours is a personal project by Melanie Sun. It has no user accounts, and your learning data is not stored on our servers, unless the optional shared library is switched on for this copy of the app."
+                "Cinq jours is a personal project by Melanie Sun. It has no user accounts, and your learning data is not stored on our servers."
               )}
             </p>
 

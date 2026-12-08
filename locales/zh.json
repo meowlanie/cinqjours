@@ -310,7 +310,7 @@
   "privacy.title": "Cinq jours 隐私",
   "privacy.updated": "最后更新：2026 年 12 月",
   "privacy.intro": "这一页说明 Cinq jours 在你的浏览器里保存什么、什么会离开你的设备，以及你有哪些选择。",
-  "privacy.who": "Cinq jours 是 Melanie Sun 的个人项目。它没有用户账号，你的学习数据也不保存在我们的服务器上，除非这份应用开启了可选的共享资料库。",
+  "privacy.who": "Cinq jours 是 Melanie Sun 的个人项目。它没有用户账号，你的学习数据也不保存在我们的服务器上。",
   "privacy.device.title": "留在你设备上的内容",
   "privacy.device.body": "你的每日进度、笔记本笔记、收藏的单词、修改过的文本、日记、导入的文本和转写、语音录音，以及你的语言和等级设置，都首先保存在这个浏览器里。",
   "privacy.device.storage": "进度和笔记这类小内容使用浏览器的本地存储。导入的文本和录音这类较大的内容使用 IndexedDB，这是浏览器里用来存较大文件的存储空间。",

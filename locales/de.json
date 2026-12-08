@@ -310,7 +310,7 @@
   "privacy.title": "Datenschutz bei Cinq jours",
   "privacy.updated": "Zuletzt aktualisiert: Dezember 2026",
   "privacy.intro": "Diese Seite erklärt, was Cinq jours in deinem Browser speichert, was dein Gerät verlässt und welche Wahl du hast.",
-  "privacy.who": "Cinq jours ist ein persönliches Projekt von Melanie Sun. Es gibt keine Benutzerkonten, und deine Lerndaten werden nicht auf unseren Servern gespeichert, außer wenn die optionale gemeinsame Bibliothek für diese Kopie der App eingeschaltet ist.",
+  "privacy.who": "Cinq jours ist ein persönliches Projekt von Melanie Sun. Es gibt keine Benutzerkonten, und deine Lerndaten werden nicht auf unseren Servern gespeichert.",
   "privacy.device.title": "Was auf deinem Gerät bleibt",
   "privacy.device.body": "Dein Tagesfortschritt, Notizen im Notizbuch, gespeicherte Wörter, korrigierte Texte, Tagebucheinträge, importierte Texte und Transkripte, Sprachaufnahmen sowie deine Sprach- und Niveaueinstellungen bleiben zuerst in diesem Browser.",
   "privacy.device.storage": "Kleine Dinge wie Fortschritt und Notizen nutzen den lokalen Speicher des Browsers. Größere Dinge wie importierte Texte und Aufnahmen nutzen IndexedDB, einen Browser-Speicher für größere Dateien.",
