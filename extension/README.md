@@ -20,18 +20,19 @@ Unzip it first, then select the extracted folder below.
 2. Click the extension icon.
 3. The extension reads the available caption tracks, auto-selects your Cinq jours
    target language (else the first manual track), fetches the caption text using
-   your YouTube session, and opens cinqjours.app with the video + transcript imported.
+   your YouTube session, and opens cinqjours.app/app with the video + transcript imported.
 
 ### Paste-link fallback
 
-On cinqjours.app you can also paste a YouTube link and click **Import**. If the
+On cinqjours.app/app you can also paste a YouTube link and click **Import**. If the
 normal importer cannot reach the captions (login required), the app asks this
 extension for them — still using your signed-in YouTube session.
 
 ## Notes
 
-- The app is reached at `https://cinqjours.app` (and `http://localhost` during
-  local development). Captions travel from your browser, through the extension,
+- The app is reached at `https://cinqjours.app/app` (and `http://localhost:3000/app`
+  during local development); the bare origin is the public home page. Captions
+  travel from your browser, through the extension,
   to the page via `postMessage`. Gated caption URLs need a Web PoToken, which the
   extension requests from the app's `/api/transcribe?videoId=…` endpoint; no
   caption text is sent to that endpoint.

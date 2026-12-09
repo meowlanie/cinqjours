@@ -1,4 +1,8 @@
-const APP_URL = "https://cinqjours.app";
+const APP_ORIGIN = "https://cinqjours.app";
+// The app lives at /app. The bare origin is the public home page, so an app tab
+// is a /app tab: opening the origin would land the import on a page with no
+// listener and drop it.
+const APP_URL = `${APP_ORIGIN}/app`;
 
 function pickTrack(tracks, preferLang) {
   if (!tracks || tracks.length === 0) return null;
@@ -53,8 +57,10 @@ function getTargetLang() {
 function isAppUrl(url) {
   try {
     const u = new URL(url);
-    return u.hostname === "cinqjours.app" || u.hostname === "www.cinqjours.app" ||
+    const appHost = u.hostname === "cinqjours.app" || u.hostname === "www.cinqjours.app" ||
       u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    if (!appHost) return false;
+    return u.pathname === "/app" || u.pathname.startsWith("/app/");
   } catch {
     return false;
   }
@@ -233,7 +239,7 @@ function sendFetch(tabId, info, preferLang, pageData) {
 async function mintPoToken(videoId) {
   if (!videoId) return null;
   try {
-    const res = await fetch(`${APP_URL}/api/transcribe?videoId=${encodeURIComponent(videoId)}`);
+    const res = await fetch(`${APP_ORIGIN}/api/transcribe?videoId=${encodeURIComponent(videoId)}`);
     if (!res.ok) {
       console.warn("[cjq] PoToken endpoint HTTP", res.status);
       return null;

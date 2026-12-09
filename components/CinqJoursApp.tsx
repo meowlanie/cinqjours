@@ -5291,12 +5291,28 @@ export function CinqJoursApp(props: {
       </div>
 
       <div className="px-5 pb-6 md:px-8">
-        <Link
-          href="/privacy"
-          className="cj-mono inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--primary-text)] opacity-85 transition hover:opacity-100 focus-visible:opacity-100 focus-visible:underline focus-visible:underline-offset-4"
-        >
-          {t("privacy.footer.link", "Privacy policy")}
-        </Link>
+        <nav aria-label={t("footer.nav.a11y", "Legal and contact")} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link
+            href="/privacy"
+            className="cj-mono inline-flex items-center text-[10px] uppercase tracking-wider text-[var(--primary-text)] opacity-85 transition hover:opacity-100 focus-visible:opacity-100 focus-visible:underline focus-visible:underline-offset-4"
+          >
+            {t("privacy.footer.link", "Privacy policy")}
+          </Link>
+          <Link
+            href="/terms"
+            className="cj-mono inline-flex items-center text-[10px] uppercase tracking-wider text-[var(--primary-text)] opacity-85 transition hover:opacity-100 focus-visible:opacity-100 focus-visible:underline focus-visible:underline-offset-4"
+          >
+            {t("terms.footer.link", "Terms of use")}
+          </Link>
+          <a
+            href="https://github.com/meowlanie/cinqjours/issues"
+            target="_blank"
+            rel="noreferrer"
+            className="cj-mono inline-flex items-center text-[10px] uppercase tracking-wider text-[var(--primary-text)] opacity-85 transition hover:opacity-100 focus-visible:opacity-100 focus-visible:underline focus-visible:underline-offset-4"
+          >
+            {t("issues.footer.link", "Report a problem")}
+          </a>
+        </nav>
       </div>
 
       <VocabDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} vocab={vocab} currentSourceId={videoId} removeVocab={removeVocab} notes={notes} setNote={setNote} frdicConnected={frdicConnected} />

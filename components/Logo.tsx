@@ -1,8 +1,16 @@
-export function Logo({ size = 36, className }: { size?: number; className?: string }) {
+export function Logo({
+  size = 36,
+  className,
+  alt = "Cinq jours",
+}: {
+  size?: number;
+  className?: string;
+  alt?: string;
+}) {
   return (
     <img
       src="/logo.png"
-      alt="Cinq Jours"
+      alt={alt}
       width={size}
       height={size}
       className={className}

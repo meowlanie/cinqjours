@@ -83,3 +83,13 @@ body {
 .cj-dot {
   animation: cj-blink 1.2s infinite ease-in-out;
 }
+
+/* Public pages: the wordmark hand and the small metadata labels, which the
+   public shell renders on the server. */
+.cj-formal {
+  font-family: var(--font-petit), cursive;
+}
+
+.cj-mono {
+  font-family: var(--font-mono), monospace;
+}

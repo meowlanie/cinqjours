@@ -8,7 +8,7 @@ const petitFormal = Petit_Formal_Script({ subsets: ["latin"], weight: "400", var
 
 export const metadata: Metadata = {
   title: "Cinq jours — A five-day language learning routine",
-  description: "Turn any YouTube video or text into a structured 5-day curriculum, covering comprehension, pronunciation, vocabulary & grammar, writing, and speaking — plus a language journal for daily practice.",
+  description: "Turn a YouTube video or text into a structured 5-day curriculum, covering comprehension, pronunciation, vocabulary & grammar, writing, and speaking — plus a language journal for daily practice.",
   icons: {
     icon: [{ url: "/logo.png", type: "image/png" }],
     apple: "/logo.png",

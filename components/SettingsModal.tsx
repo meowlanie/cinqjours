@@ -149,13 +149,22 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         </div>
 
         <div className="shrink-0 px-6 pb-6 pt-1">
-          <Link
-            href="/privacy"
-            aria-label={t("privacy.settings.a11y", "Privacy policy")}
-            className="mb-2 block py-1 text-center text-xs text-[var(--text-muted)] underline-offset-2 transition hover:text-[var(--text)] hover:underline"
-          >
-            {t("privacy.settings.link", "Privacy")}
-          </Link>
+          <div className="mb-2 flex items-center justify-center gap-3 text-xs text-[var(--text-muted)]">
+            <Link
+              href="/"
+              className="inline-flex min-h-9 items-center underline-offset-2 transition hover:text-[var(--text)] hover:underline"
+            >
+              {t("settings.about", "About Cinq jours")}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link
+              href="/privacy"
+              aria-label={t("privacy.settings.a11y", "Privacy policy")}
+              className="inline-flex min-h-9 items-center underline-offset-2 transition hover:text-[var(--text)] hover:underline"
+            >
+              {t("privacy.settings.link", "Privacy")}
+            </Link>
+          </div>
           <button
             onClick={onClose}
             className="w-full rounded-full bg-[var(--background)] py-3 text-sm font-medium text-[var(--primary-text)] shadow-lg transition hover:bg-[var(--background-hover)]"

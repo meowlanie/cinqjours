@@ -23,6 +23,11 @@ typography:
     fontSize: "clamp(1.5rem, 4vw, 2.25rem)"
     fontWeight: 400
     lineHeight: 1.2
+  display-hero:
+    fontFamily: "Georgia, serif"
+    fontSize: "2.125rem"     # 34px base; 2.75rem (44px) from 640px; 3.25rem (52px) from 1024px
+    fontWeight: 400
+    lineHeight: 1.1
   body:
     fontFamily: "Inter, sans-serif"
     fontSize: "1rem"
@@ -170,6 +175,7 @@ A warm neutral core (parchment, dark brown, warm grays) grounds every screen. Ea
 ### Hierarchy
 
 - **Display** (400, clamp(1.5rem, 4vw, 2.25rem), 1.2): Section headings — "La source," "Ressources," day titles. Georgia serif, never uppercase. Used at `text-3xl` (30px) for major sections and `text-2xl` (24px) for modal titles.
+- **Display hero** (400, 2.125/2.75/3.25rem, 1.1): The public home headline only. Never a section or modal title.
 - **Body** (400, 1rem/15px, 1.6): Transcript text, descriptions, paragraph content. Inter, warm-dark on parchment. Max line length unconstrained by design but naturally limited by panel widths (~65-75ch).
 - **Label** (500, 0.625rem/10px, 1, 0.05em letter-spacing, uppercase): Metadata, section sub-labels, tab labels, timestamps. IBM Plex Mono, always uppercase, always tracked. Colored in Antique Gold or Warm Gray depending on context.
 - **Brand** (400, 1.5rem/24px, normal): The "Cinq jours" wordmark in the header only. Petit Formal Script, colored in `--primary-text` (Warm Parchment on the language-colored header).
