@@ -8,7 +8,7 @@ import {
   RotateCcw, Sparkles, ChevronLeft, History, ArrowUpRight, Loader2, Save, CircleCheck, CircleSlash,
   PlayCircle, FileText, Pause, NotebookPen, Puzzle
 } from "lucide-react";
-import { extractYouTubeId, fetchTranscriptClient, parseTrackContent, groupIntoSentences, parsePastedText } from "@/lib/transcript";
+import { extractYouTubeId, parseTrackContent, groupIntoSentences, parsePastedText } from "@/lib/transcript";
 import { putAudio, getAudio, deleteAudio, deleteAudioByPrefix } from "@/lib/journalStore";
 import {
   writeLs, capEntries, cleanupDeadKeys,
@@ -4853,20 +4853,7 @@ export function CinqJoursApp(props: {
       let serverBlocked = false;
       let extensionInstalled = false;
 
-      // 1) Try client-side first (browser = residential IP, avoids datacenter blocks)
-      if (id) {
-        try {
-          const clientRes = await fetchTranscriptClient(id, getLangCodes().targetLang);
-          if (clientRes.transcript.length > 0) {
-            transcriptToSave = clientRes.transcript;
-            apiTitle = clientRes.title;
-          }
-        } catch {
-          // client-side failed, try the extension next
-        }
-      }
-
-      // 2) Extension bridge — uses the user's signed-in YouTube session. Try it
+      // 1) Extension bridge — uses the user's signed-in YouTube session. Try it
       // before the server because the server's datacenter IP can be bot-gated.
       if (!transcriptToSave && id) {
         extensionInstalled = await isExtensionInstalled();
@@ -4883,7 +4870,7 @@ export function CinqJoursApp(props: {
         }
       }
 
-      // 3) Server fallback (last resort; also tells us when YouTube blocks it)
+      // 2) Server fallback (last resort; also tells us when YouTube blocks it)
       if (!transcriptToSave) {
         try {
           const apiRes = await fetch("/api/transcribe", {
