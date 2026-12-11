@@ -15,7 +15,7 @@ export const inlineLinkClass =
   "underline decoration-[#B08D5744] underline-offset-2 hover:decoration-[#B08D57]";
 
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B08D57] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--paper)]";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#262220] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--paper)]";
 
 export function PublicSkipLink() {
   return (
@@ -100,7 +100,7 @@ export function PublicReadingPage({
         <div className="mx-auto w-full max-w-[640px] px-5 py-10 sm:px-8 sm:py-14 md:rounded-2xl md:p-9 md:shadow-[inset_0_0_0_1px_var(--border)]">
           <Link
             href="/"
-            className="inline-flex min-h-9 items-center gap-1.5 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text)]"
+            className={`inline-flex min-h-9 items-center gap-1.5 text-[13px] text-[var(--text-muted)] transition hover:text-[var(--text)] ${focusRing}`}
           >
             <span aria-hidden="true">←</span>
             {copy("public.back", "Back to home")}

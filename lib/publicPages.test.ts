@@ -30,7 +30,7 @@ function keysUsedIn(source: string): string[] {
     const substitutions = template.startsWith("home.day.")
       ? DAYS
       : template.startsWith("home.faq.")
-        ? ["1", "2", "3", "4"]
+        ? ["1", "2", "3", "4", "5"]
         : ["1", "2", "3"];
     for (const value of substitutions) {
       expanded.push(template.replace(/\$\{[^}]+\}/g, value));
@@ -53,7 +53,7 @@ describe("public pages", () => {
         `home.day.${day}.body`,
       ]),
       ...["1", "2", "3"].flatMap((n) => [`home.who.${n}.title`, `home.who.${n}.body`]),
-      ...["1", "2", "3", "4"].flatMap((n) => [`home.faq.${n}.q`, `home.faq.${n}.a`]),
+      ...["1", "2", "3", "4", "5"].flatMap((n) => [`home.faq.${n}.q`, `home.faq.${n}.a`]),
     ];
     const missing = expected.filter((key) => typeof DICT[key] !== "string");
     expect(missing).toEqual([]);

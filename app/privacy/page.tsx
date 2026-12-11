@@ -138,7 +138,7 @@ export default function PrivacyPage() {
             title={copy("privacy.leave.youtube.title", "YouTube import")}
             body={copy(
               "privacy.leave.youtube.body",
-              "When you paste a YouTube link, the app asks the browser extension, if you have it, to read that video's public subtitles from your signed-in YouTube tab, and nothing goes to our server. Without the extension, or if it cannot read the video, the link goes to our server, which asks YouTube for the same public subtitles. In both cases your browser also asks YouTube for the video's title."
+              "Pasting a YouTube link sends that link off your device, and in both cases your browser also asks YouTube for the video's title. With the extension, your signed-in tab reads the video's public subtitles and our server is not involved. Without it, or when it cannot read the video, the link and the language you are learning go to our server, which asks YouTube instead."
             )}
           />
           <Block
@@ -152,11 +152,11 @@ export default function PrivacyPage() {
             title={copy("privacy.leave.drive.title", "Google Drive sync")}
             body={copy(
               "privacy.leave.drive.body",
-              "If you connect Drive, it asks Google for the three permissions below: two give the app your Google account email address, used only to show which account is connected, and one gives it a hidden folder of its own in your Drive. Your progress file is saved in that folder, the only part of your Drive the app can see. It holds your progress, notes, saved words, journal entries, settings and imported texts, and never your voice recordings. It is saved so you can pick up the same work on another device."
+              "If you connect Drive, Google asks which permissions to give. Two confirm the account you signed in with and its email address, used only to show which account is connected; one gives the app a hidden folder of its own in your Drive. Your progress file is saved in that folder, the only part of your Drive the app can see. It holds your progress, notes, saved words, journal entries, settings and imported texts, and never your voice recordings. It is saved so you can pick up the same work on another device."
             )}
             foot={copy(
               "privacy.leave.drive.scope",
-              "openid · email · https://www.googleapis.com/auth/drive.appdata"
+              "https://www.googleapis.com/auth/drive.appdata"
             )}
           />
         </div>
@@ -273,7 +273,13 @@ export default function PrivacyPage() {
           <li>
             {copy(
               "privacy.not.ai",
-              "No Google Workspace API, and none of the data it returns, is used to develop, improve or train machine-learning or AI models."
+              "No data from a Google API is used to develop, improve or train machine-learning or AI models."
+            )}
+          </li>
+          <li>
+            {copy(
+              "privacy.not.ncii",
+              "It does not create images, video or audio of people, and it does not use any Google API for generated intimate or sexual imagery."
             )}
           </li>
           <li>
