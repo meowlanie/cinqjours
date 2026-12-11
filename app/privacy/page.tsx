@@ -13,9 +13,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-10 first:mt-0">
+    <section id={id} className="mt-10 first:mt-0">
       <h2 className="text-xl leading-snug text-[var(--text)]" style={{ fontFamily: "Georgia, serif" }}>
         {title}
       </h2>
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section title={copy("privacy.device.title", "What stays on your device")}>
+      <Section id="what-stays-on-your-device" title={copy("privacy.device.title", "What stays on your device")}>
         <p>
           {copy(
             "privacy.device.body",

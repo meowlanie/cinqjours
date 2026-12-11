@@ -382,18 +382,12 @@ export function SyncCard() {
         ) : null}
 
         <div className="mt-3 border-t border-[var(--border)] pt-2">
-          <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-            {t(
-              "sync.privacy",
-              "Your progress is stored in your own Google Drive. We do not keep a copy on our servers."
-            )}{" "}
-            <Link
-              href="/privacy"
-              className="underline decoration-[var(--border-strong)] underline-offset-2 transition hover:decoration-[var(--text)]"
-            >
-              {t("privacy.link.sync", "What sync stores")}
-            </Link>
-          </p>
+          <Link
+            href="/privacy#what-stays-on-your-device"
+            className="text-[13px] underline decoration-[var(--border-strong)] underline-offset-2 transition hover:decoration-[var(--text)]"
+          >
+            {t("privacy.link.sync", "More about Google Drive sync")}
+          </Link>
         </div>
       </div>
     </Field>

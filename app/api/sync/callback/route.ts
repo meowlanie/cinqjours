@@ -11,8 +11,10 @@ import {
 
 export const runtime = "nodejs";
 
+// The sync card lives in the app, and only the app reads ?sync=, so the sign-in
+// has to come back here rather than to the public home page.
 function back(req: NextRequest, result: string) {
-  return NextResponse.redirect(new URL(`/?sync=${result}`, req.nextUrl.origin));
+  return NextResponse.redirect(new URL(`/app?sync=${result}`, req.nextUrl.origin));
 }
 
 export async function GET(req: NextRequest) {
