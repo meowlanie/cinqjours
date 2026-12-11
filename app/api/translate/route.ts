@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { aiChat, parseJson } from "@/lib/ai";
 import { llmName, inLang, apiMessage, type LangCode } from "@/lib/languages";
+import { limitAiCalls } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,9 @@ const RESPONSE_SCHEMA = {
 };
 
 export async function POST(req: Request) {
+  const limited = limitAiCalls(req, "translate");
+  if (limited) return limited;
+
   let body: { sentence?: string; source?: string; target?: string };
   try {
     body = await req.json();

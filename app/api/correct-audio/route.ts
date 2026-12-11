@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { aiTranscribeAudio, parseJson, transcribeAudio } from "@/lib/ai";
 import { professorOf, inLang, keepSpokenPunctuation, punctuationRule, registerStyleRule, type LangCode } from "@/lib/languages";
+import { limitAiCalls } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -26,6 +27,9 @@ function audioErrors(target: LangCode): { invalid: string; missing: string; key:
 // Mistral Voxtral returns free-form JSON; the structure is enforced via the prompt.
 
 export async function POST(req: Request) {
+  const limited = limitAiCalls(req, "correct-audio");
+  if (limited) return limited;
+
   let body: { audio?: string; source?: string; target?: string; translation?: string; transcribeOnly?: boolean; checkSource?: boolean };
   try {
     body = await req.json();

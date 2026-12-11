@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkText, type LTMatch } from "@/lib/languagetool";
 import { type LangCode, correctionCategoryLabel, apiMessage } from "@/lib/languages";
+import { limitAiCalls } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -51,6 +52,9 @@ function getCategoryKind(match: LTMatch): "grammar" | "spelling" | "style" | "pu
 }
 
 export async function POST(req: Request) {
+  const limited = limitAiCalls(req, "correct-system");
+  if (limited) return limited;
+
   let body: { text?: string; target?: string; translation?: string };
   try {
     body = await req.json();

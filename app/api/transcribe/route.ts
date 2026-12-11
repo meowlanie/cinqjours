@@ -3,6 +3,7 @@ import { ProxyAgent } from "undici";
 import { execSync } from "node:child_process";
 import { mintPoToken, type PotFetch } from "@/lib/potoken";
 import { extractYouTubeId, groupIntoSentences, parseTrackContent, requiresPoToken, selectCaptionTrack, INNERTUBE_ANDROID_KEY, INNERTUBE_IOS_KEY, type CaptionTrack, type RawLine } from "@/lib/transcript";
+import { limitAiCalls } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -609,6 +610,9 @@ async function getTitle(oembedUrl: string): Promise<string | null> {
 }
 
 export async function POST(req: Request) {
+  const limited = limitAiCalls(req, "transcribe");
+  if (limited) return limited;
+
   let body: { url?: string; target?: string };
   try {
     body = await req.json();
@@ -742,6 +746,11 @@ export async function POST(req: Request) {
  */
 export async function GET(req: Request) {
   const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+  const limited = limitAiCalls(req, "potoken");
+  if (limited) {
+    for (const [header, value] of Object.entries(cors)) limited.headers.set(header, value);
+    return limited;
+  }
   const videoId = new URL(req.url).searchParams.get("videoId")?.trim() || "";
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
     return NextResponse.json({ error: "Lien YouTube non reconnu." }, { status: 400, headers: cors });
