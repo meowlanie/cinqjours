@@ -40,4 +40,6 @@ extension for them — still using your signed-in YouTube session.
   imports the transcript. Inline playback depends on YouTube's embed policy.
 - Security: the extension only acts on the `cjq:*` messages it injects into
   cinqjours.app. The only persisted value is your Cinq jours target language in
-  `chrome.storage.local`.
+  `chrome.storage.local`. It asks for no tab from another site: reads are
+  limited to YouTube watch pages, cinqjours.app and localhost, so Chrome shows
+  no "read and change all your data on all websites" warning.

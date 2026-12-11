@@ -19,6 +19,7 @@ import { useSettings, t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { type Level } from "@/lib/languages";
 import { localeOf, typeLabels } from "@/lib/languages";
 import { dictProviderForTarget } from "@/lib/dictProviders";
+import { takeExtensionHandoff, type ExtensionMessage } from "@/lib/extensionHandoff";
 import { pinyin } from "pinyin-pro";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { SettingsModal } from "@/components/SettingsModal";
@@ -4946,7 +4947,7 @@ export function CinqJoursApp(props: {
 
   const lastExtImport = useRef<{ videoId: string; at: number } | null>(null);
   const pendingExt = useRef(
-    new Map<string, (data: { rawTrack: string; title?: string | null }) => void>()
+    new Map<string, (data: { rawTrack: string | null; title?: string | null }) => void>()
   );
   const pongResolvers = useRef<Array<() => void>>([]);
 
@@ -4984,7 +4985,7 @@ export function CinqJoursApp(props: {
       }, 12000);
       pendingExt.current.set(requestId, (data) => {
         clearTimeout(timer);
-        resolve({ rawTrack: data.rawTrack, title: data.title ?? null });
+        resolve(data.rawTrack ? { rawTrack: data.rawTrack, title: data.title ?? null } : null);
       });
       window.postMessage({ type: "cjq:need-captions", videoId, targetLang, requestId }, "*");
     });
@@ -5035,19 +5036,20 @@ export function CinqJoursApp(props: {
   );
 
   useEffect(() => {
-    const onMsg = (e: MessageEvent) => {
-      const d = e.data;
+    const handleExtensionMessage = (d: ExtensionMessage) => {
       if (!d || typeof d !== "object") return;
       if (d.type === "cjq:pong") {
         const resolve = pongResolvers.current.shift();
         if (resolve) resolve();
       } else if (d.type === "cjq:captions") {
+        if (typeof d.requestId !== "string") return;
         const res = pendingExt.current.get(d.requestId);
         if (res) {
           pendingExt.current.delete(d.requestId);
-          res({ rawTrack: d.rawTrack, title: d.title });
+          res({ rawTrack: typeof d.rawTrack === "string" ? d.rawTrack : null, title: d.title });
         }
       } else if (d.type === "cjq:import") {
+        if (typeof d.videoId !== "string" || typeof d.rawTrack !== "string") return;
         // Ignore repeated deliveries of the same import (e.g. a retried tab
         // message); the dedupe key is recorded only after valid captions parse.
         const prev = lastExtImport.current;
@@ -5064,10 +5066,15 @@ export function CinqJoursApp(props: {
           "no-video": t("v301", "Aucune vidéo détectée dans l'onglet YouTube. Rechargez l'onglet."),
           "no-captions": t("v302", "Impossible de récupérer les sous-titres depuis YouTube."),
         };
-        setToast(extErrors[d.code] || t("v303", "Échec de la récupération des sous-titres."));
+        setToast(extErrors[d.code ?? ""] || t("v303", "Échec de la récupération des sous-titres."));
       }
     };
+    const onMsg = (e: MessageEvent) => handleExtensionMessage(e.data);
     window.addEventListener("message", onMsg);
+    // An older extension delivers its import to the home page, which forwards it
+    // here through sessionStorage; replay it so both paths share one handler.
+    const relayed = takeExtensionHandoff();
+    if (relayed) handleExtensionMessage(relayed);
     return () => window.removeEventListener("message", onMsg);
   }, [applyExtensionImportData]);
 

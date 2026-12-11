@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, FileText, Languages, Mic, PenLine, Video, Volume2 } from "lucide-react";
 import { copy } from "@/lib/publicCopy";
+import { EXTENSION_HANDOFF_KEY } from "@/lib/extensionHandoff";
 import { PublicFooter, PublicHeader, PublicSkipLink } from "@/components/PublicShell";
 
 // Public home page. Server component with no client boundary, so every sentence
@@ -55,6 +56,24 @@ const focusOnTeal =
 const heroPill = `inline-flex min-h-[44px] items-center rounded-full bg-[#04637B] px-6 text-sm font-medium text-[#F4EEE0] transition-colors duration-150 hover:bg-[#03566C] motion-reduce:transition-none ${focusOnPaper}`;
 const closePill = `inline-flex min-h-[44px] items-center rounded-full bg-[#F4EEE0] px-6 text-sm font-medium text-[#04637B] transition-colors duration-150 hover:bg-white motion-reduce:transition-none ${focusOnTeal}`;
 
+// An extension older than 1.0.7 still opens the bare origin to deliver a saved
+// video, so this page catches that message before hydration, stores it, and goes
+// to /app where the import can be applied. The bridge content script runs at
+// document idle, after this parser-time listener exists, so no delivery is
+// missed. Runs on the home page only.
+const extensionHandoffScript = `
+(function () {
+  var key = ${JSON.stringify(EXTENSION_HANDOFF_KEY)};
+  function forward(data) {
+    if (!data || typeof data !== "object") return;
+    if (data.type !== "cjq:import" && data.type !== "cjq:error") return;
+    try { sessionStorage.setItem(key, JSON.stringify(data)); } catch (e) {}
+    location.replace("/app");
+  }
+  window.addEventListener("message", function (event) { forward(event.data); });
+})();
+`;
+
 const track = "bg-[rgba(4,99,123,0.28)]";
 const bandRule = "bg-[rgba(4,99,123,0.25)]";
 
@@ -71,6 +90,7 @@ export default function HomePage() {
 
   return (
     <>
+      <script dangerouslySetInnerHTML={{ __html: extensionHandoffScript }} />
       <PublicSkipLink />
       <PublicHeader />
       <main id="main" className="min-h-screen bg-[var(--paper)] text-[var(--text)]">

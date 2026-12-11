@@ -1,10 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Cinq jours Youtube Assistant",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "One-click import of a signed-in YouTube video and its captions into Cinq jours app.",
-  "permissions": ["activeTab", "storage", "scripting", "tabs"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.youtube.fr/*",
+    "https://youtu.be/*",
+    "https://cinqjours.app/*",
+    "https://www.cinqjours.app/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
@@ -19,7 +27,7 @@
       "js": ["content.js"]
     },
     {
-      "matches": ["https://cinqjours.app/*", "http://localhost/*"],
+      "matches": ["https://cinqjours.app/*", "http://localhost/*", "http://127.0.0.1/*"],
       "js": ["bridge.js"]
     }
   ],
