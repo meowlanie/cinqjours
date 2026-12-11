@@ -1,7 +1,7 @@
 function extractYtInitialPlayerResponse() {
   try {
     if (window.ytInitialPlayerResponse) return window.ytInitialPlayerResponse;
-  } catch (e) {
+  } catch {
     /* ignore */
   }
   try {
@@ -34,7 +34,7 @@ function extractYtInitialPlayerResponse() {
         }
       }
     }
-  } catch (e) {
+  } catch {
     /* ignore */
   }
   return null;

@@ -396,7 +396,7 @@ async function importFromTab(tabId) {
   sendToApp(videoId, fetched.title || title, fetched.rawTrack);
 }
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || msg.type !== "cjq:need-captions") return;
   (async () => {
     const reply = (rawTrack, title, error) => {
