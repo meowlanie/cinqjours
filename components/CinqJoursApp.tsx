@@ -18,6 +18,7 @@ import {
 import { useSettings, t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { type Level } from "@/lib/languages";
 import { localeOf, typeLabels } from "@/lib/languages";
+import { openingTranslation, translationFor, translationSettled, type SentenceTranslation } from "@/lib/sentenceTranslation";
 import { dictProviderForTarget } from "@/lib/dictProviders";
 import { takeExtensionHandoff, type ExtensionMessage } from "@/lib/extensionHandoff";
 import { pinyin } from "pinyin-pro";
@@ -1132,9 +1133,7 @@ function SourceView(props: SourceViewProps) {
   const [popup, setPopup] = useState<PopupEntry | null>(null);
   const [popupLoading, setPopupLoading] = useState(false);
   const [sentencePopup, setSentencePopup] = useState<{ text: string; x: number; y: number } | null>(null);
-  const [sentenceTranslation, setSentenceTranslation] = useState<string | null>(null);
-  const [sentenceTranslationLoading, setSentenceTranslationLoading] = useState(false);
-  const [sentenceAiUnavailable, setSentenceAiUnavailable] = useState(false);
+  const [sentenceTranslation, setSentenceTranslation] = useState<SentenceTranslation | null>(null);
   const [selNoteEditing, setSelNoteEditing] = useState(false);
   const [selNoteDraft, setSelNoteDraft] = useState("");
   const [toast, setToast] = useState<string | null>(null);
@@ -1187,41 +1186,37 @@ function SourceView(props: SourceViewProps) {
 
   useEffect(() => {
     if (!sentencePopup) return;
-    const cached = transCache.current[sentencePopup.text];
-    if (cached) return;
+    const text = sentencePopup.text;
+    const opened = openingTranslation(text, transCache.current);
+    setSentenceTranslation(opened);
+    if (opened.status === "ready") return;
     let cancelled = false;
     fetch("/api/translate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sentence: sentencePopup.text, source: getLangCodes().targetLang, target: getLangCodes().translationLang }),
+      body: JSON.stringify({ sentence: text, source: getLangCodes().targetLang, target: getLangCodes().translationLang }),
     })
-      .then((r) => {
-        if (r.status === 429 && !cancelled) {
-          setSentenceAiUnavailable(true);
-          setSentenceTranslation(t("v20", "Traduction indisponible — réessayez."));
-        }
-        return r.json();
+      .then(async (r) => {
+        if (r.status === 429) return null;
+        const data = await r.json().catch(() => null);
+        const tr = typeof data?.translation === "string" ? data.translation.trim() : "";
+        return tr || null;
       })
-      .then((data) => {
-        if (!cancelled) {
-          const tr = typeof data.translation === "string" ? data.translation : null;
-          setSentenceTranslation(tr);
-          setSentenceTranslationLoading(false);
-          if (tr) {
-            transCache.current[sentencePopup.text] = tr;
-            persistTransCache();
-          }
+      .catch(() => null)
+      .then((tr) => {
+        if (cancelled) return;
+        if (tr) {
+          transCache.current[text] = tr;
+          persistTransCache();
         }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSentenceAiUnavailable(true);
-          setSentenceTranslation(t("v20", "Traduction indisponible — réessayez."));
-          setSentenceTranslationLoading(false);
-        }
+        setSentenceTranslation(translationSettled(text, tr));
       });
     return () => { cancelled = true; };
   }, [sentencePopup]);
+
+  const sentenceTranslationView = sentencePopup
+    ? translationFor(sentenceTranslation, sentencePopup.text)
+    : null;
 
   const submitUrl = async () => {
     const id = extractYouTubeId(url);
@@ -1312,7 +1307,8 @@ function SourceView(props: SourceViewProps) {
     const sentences = fullText.split(/(?<=[.!?])\s+/);
     const found = sentences.find((s) => s.toLowerCase().includes(sel.toLowerCase()));
     const context = found ? found.trim() : sentencePopup.text;
-    addVocab({ word: sentencePopup.text, def: sentenceAiUnavailable ? t("v20", "Traduction indisponible — réessayez.") : (sentenceTranslation || ""), translation: sentenceAiUnavailable ? "" : (sentenceTranslation || ""), context, sourceId: videoId ?? undefined, type: "phrase" });
+    const savedTranslation = sentenceTranslationView?.status === "ready" ? sentenceTranslationView.translation : "";
+    addVocab({ word: sentencePopup.text, def: savedTranslation || t("v20", "Traduction indisponible — réessayez."), translation: savedTranslation, context, sourceId: videoId ?? undefined, type: "phrase" });
     setToast(`« ${sentencePopup.text.slice(0, 40)}${sentencePopup.text.length > 40 ? "…" : ""} » ${t("v147","ajouté au carnet")}`);
     setTimeout(() => setToast(null), 2200);
   };
@@ -1641,12 +1637,12 @@ function SourceView(props: SourceViewProps) {
               </button>
             </div>
             <p className="mt-2 text-xs italic text-[var(--text-muted)]">
-              {sentenceTranslationLoading ? (
-                <span className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" />  {t("v43", "Traduction en cours…")}</span>
-              ) : sentenceAiUnavailable ? (
-                <span className="not-italic text-sm text-[#4a453f]">{sentenceTranslation || t("v20", "Traduction indisponible — réessayez.")}</span>
+              {sentenceTranslationView?.status === "ready" ? (
+                <>{t("v44", "Traduction :")} <span className="text-[#B08D57]">{sentenceTranslationView.translation}</span></>
+              ) : sentenceTranslationView?.status === "unavailable" ? (
+                <span className="not-italic text-sm text-[#4a453f]">{t("v20", "Traduction indisponible — réessayez.")}</span>
               ) : (
-                <>{t("v44", "Traduction :")} <span className="text-[#B08D57]">{sentenceTranslation || t("v268", "indisponible")}</span></>
+                <span className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" />  {t("v43", "Traduction en cours…")}</span>
               )}
             </p>
 
