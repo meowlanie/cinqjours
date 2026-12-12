@@ -34,7 +34,7 @@ export function ExtensionModal({ open, onClose }: { open: boolean; onClose: () =
     { icon: FileArchive, text: t("v310", "Décompressez le fichier téléchargé. Vous obtiendrez un dossier.") },
     { icon: FolderOpen, text: t("v311", "Ouvrez chrome://extensions (ou edge://extensions) et activez le mode développeur.") },
     { icon: Check, text: t("v312", "Cliquez sur « Charger l'extension non empaquetée », puis sélectionnez le dossier décompressé.") },
-    { icon: MousePointerClick, text: t("v313", "Sur une vidéo YouTube, cliquez sur l'icône de l'extension : la transcription apparaît ici.") },
+    { icon: MousePointerClick, text: t("v313", "Sur une vidéo YouTube, cliquez sur l'icône de l'extension : la transcription apparaît ici après quelques secondes.") },
   ];
 
   return (
