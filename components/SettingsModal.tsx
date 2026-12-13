@@ -149,14 +149,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         </div>
 
         <div className="shrink-0 px-6 pb-6 pt-1">
-          <div className="mb-2 flex items-center justify-center gap-3 text-xs text-[var(--text-muted)]">
-            <Link
-              href="/"
-              className="inline-flex min-h-9 items-center underline-offset-2 transition hover:text-[var(--text)] hover:underline"
-            >
-              {t("settings.about", "About Cinq jours")}
-            </Link>
-            <span aria-hidden="true">·</span>
+          <div className="mb-2 flex items-center justify-center text-xs text-[var(--text-muted)]">
             <Link
               href="/privacy"
               aria-label={t("privacy.settings.a11y", "Privacy policy")}
