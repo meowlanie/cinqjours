@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -9,26 +9,68 @@ import {
   FolderOpen,
   Info,
   MousePointerClick,
+  Play,
   Puzzle,
   X,
 } from "lucide-react";
-import { t } from "@/lib/settings";
+import { t, useSettings } from "@/lib/settings";
+import type { LangCode } from "@/lib/languages";
 import manifest from "@/extension/manifest.json";
 
 const EXTENSION_VERSION = manifest.version;
 const EXTENSION_ZIP = `/cinqjours-extension-${EXTENSION_VERSION}.zip`;
+const DEMO_VIDEOS: Record<LangCode, string> = {
+  en: "/extension-install-demo.en.mp4",
+  fr: "/extension-install-demo.fr.mp4",
+  de: "/extension-install-demo.de.mp4",
+  zh: "/extension-install-demo.zh.mp4",
+};
 
 export function ExtensionModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return <ExtensionDialog onClose={onClose} />;
+}
+
+function ExtensionDialog({ onClose }: { onClose: () => void }) {
+  const { uiLocale } = useSettings();
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [demoSeconds, setDemoSeconds] = useState<number | null>(null);
+  const demoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const demoCloseRef = useRef<HTMLButtonElement | null>(null);
+  const demoVideo = DEMO_VIDEOS[uiLocale];
+
   useEffect(() => {
-    if (!open) return;
+    const probe = document.createElement("video");
+    probe.preload = "metadata";
+    probe.src = demoVideo;
+    const read = () => {
+      if (Number.isFinite(probe.duration)) setDemoSeconds(Math.round(probe.duration));
+    };
+    probe.addEventListener("loadedmetadata", read);
+    return () => {
+      probe.removeEventListener("loadedmetadata", read);
+      probe.src = "";
+    };
+  }, [demoVideo]);
+
+  const closeDemo = useCallback(() => {
+    setDemoOpen(false);
+    demoButtonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (demoOpen) demoCloseRef.current?.focus();
+  }, [demoOpen]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (demoOpen) closeDemo();
+      else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  }, [demoOpen, onClose, closeDemo]);
 
   const steps = [
     { icon: FileArchive, text: t("v310", "Décompressez le fichier téléchargé. Vous obtiendrez un dossier.") },
@@ -95,6 +137,29 @@ export function ExtensionModal({ open, onClose }: { open: boolean; onClose: () =
           <ArrowUpRight size={17} className="shrink-0 text-[var(--text-muted)]" />
         </a>
 
+        <button
+          ref={demoButtonRef}
+          type="button"
+          onClick={() => setDemoOpen(true)}
+          aria-haspopup="dialog"
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-4 text-left transition hover:border-[var(--accent-text)] hover:bg-[var(--accent-soft)]"
+        >
+          <span className="flex items-center gap-3">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--background)] text-[var(--primary-text)]">
+              <Play size={15} />
+            </span>
+            <span className="leading-tight">
+              <span className="block text-sm font-medium text-[var(--text)]">
+                {t("v322", "Voir la démo d'installation")}
+              </span>
+              <span className="cj-mono block text-[11px] text-[var(--text-muted)]">
+                {demoSeconds ? `${demoSeconds} s` : ""}
+              </span>
+            </span>
+          </span>
+          <ArrowUpRight size={17} className="shrink-0 text-[var(--text-muted)]" />
+        </button>
+
         <div className="mt-6">
           <p className="cj-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
             {t("v309", "Comment installer")}
@@ -126,6 +191,47 @@ export function ExtensionModal({ open, onClose }: { open: boolean; onClose: () =
           {t("settings.done", "Terminé")}
         </button>
       </div>
+
+      {demoOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-[var(--scrim-strong)] p-4"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            closeDemo();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("v323", "Démo d'installation")}
+            className="cj-fade-in w-full max-w-4xl overflow-hidden rounded-2xl bg-[var(--primary-text)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <p className="text-sm font-medium text-[var(--text)]">{t("v323", "Démo d'installation")}</p>
+              <button
+                ref={demoCloseRef}
+                type="button"
+                onClick={closeDemo}
+                aria-label={t("v296", "Fermer")}
+                className="-mr-1 rounded-full p-2 text-[var(--text-muted)] transition hover:bg-[var(--fill-muted)] hover:text-[var(--text)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <video
+              src={demoVideo}
+              controls
+              autoPlay
+              playsInline
+              preload="none"
+              className="block w-full bg-black"
+              style={{ aspectRatio: "1500 / 886" }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
