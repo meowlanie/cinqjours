@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { ChevronDown, Cloud, Loader2, RefreshCw } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import {
@@ -381,14 +380,6 @@ export function SyncCard() {
           </div>
         ) : null}
 
-        <div className="mt-3 border-t border-[var(--border)] pt-2">
-          <Link
-            href="/privacy#what-stays-on-your-device"
-            className="text-[13px] underline decoration-[var(--border-strong)] underline-offset-2 transition hover:decoration-[var(--text)]"
-          >
-            {t("privacy.link.sync", "More about Google Drive sync")}
-          </Link>
-        </div>
       </div>
     </Field>
   );

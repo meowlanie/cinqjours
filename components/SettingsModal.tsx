@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import Link from "next/link";
 import { X, Download, Save, Loader2 } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { UI_LANGUAGES, TARGET_LANGUAGES, TRANSLATION_LANGUAGES } from "@/lib/languages";
@@ -149,15 +148,6 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
         </div>
 
         <div className="shrink-0 px-6 pb-6 pt-1">
-          <div className="mb-2 flex items-center justify-center text-xs text-[var(--text-muted)]">
-            <Link
-              href="/privacy"
-              aria-label={t("privacy.settings.a11y", "Privacy policy")}
-              className="inline-flex min-h-9 items-center underline-offset-2 transition hover:text-[var(--text)] hover:underline"
-            >
-              {t("privacy.settings.link", "Privacy")}
-            </Link>
-          </div>
           <button
             onClick={onClose}
             className="w-full rounded-full bg-[var(--background)] py-3 text-sm font-medium text-[var(--primary-text)] shadow-lg transition hover:bg-[var(--background-hover)]"
