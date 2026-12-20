@@ -259,6 +259,7 @@
   "v321": "Automatic transcription may contain mistakes. Review it first if accuracy matters.",
   "v322": "Watch the installation demo",
   "v323": "Installation demo",
+  "v324": "The extension was updated. Reload this page to reconnect it.",
   "sync.a11y.disconnect": "Disconnect Google Drive",
   "sync.a11y.syncNow": "Sync now",
   "sync.account": "Google account",

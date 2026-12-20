@@ -5037,6 +5037,15 @@ export function CinqJoursApp(props: {
       if (d.type === "cjq:pong") {
         const resolve = pongResolvers.current.shift();
         if (resolve) resolve();
+      } else if (d.type === "cjq:stale") {
+        // The extension was reloaded or updated while this page stayed open.
+        // Its old bridge can no longer reach the worker, so stop waiting and
+        // let the import fall through to the server.
+        setToast(t("v324", "L'extension a été mise à jour. Rechargez cette page pour la reconnecter."));
+        for (const [requestId, resolve] of pendingExt.current) {
+          pendingExt.current.delete(requestId);
+          resolve({ rawTrack: null, title: null });
+        }
       } else if (d.type === "cjq:captions") {
         if (typeof d.requestId !== "string") return;
         const res = pendingExt.current.get(d.requestId);
