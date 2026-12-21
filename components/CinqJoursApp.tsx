@@ -1004,12 +1004,22 @@ function useCorrection(taskName: "summary" | "writing" | "journal", rangeLow: nu
   });
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const persistedText = useRef(false);
+  const persistedResult = useRef(false);
 
   useEffect(() => {
+    if (!persistedText.current) {
+      persistedText.current = true;
+      return;
+    }
     try { writeLs(textKey, text); } catch { /* ignore */ }
   }, [text, textKey]);
 
   useEffect(() => {
+    if (!persistedResult.current) {
+      persistedResult.current = true;
+      return;
+    }
     try {
       if (result) writeLs(resultKey, JSON.stringify(result));
       else window.localStorage.removeItem(resultKey);
@@ -1928,6 +1938,7 @@ function DayOne({ sourceText, addVocab, savedCorrections, removeVocabByWord, sou
     } catch { return null; }
   });
   const [audioData, setAudioData] = useState<string | null>(null);
+  const persistedAudioResult = useRef(false);
 
   useEffect(() => {
     getAudio(recordingKey)
@@ -1936,6 +1947,10 @@ function DayOne({ sourceText, addVocab, savedCorrections, removeVocabByWord, sou
   }, [recordingKey]);
 
   useEffect(() => {
+    if (!persistedAudioResult.current) {
+      persistedAudioResult.current = true;
+      return;
+    }
     try {
       if (audioResult) writeLs(audioResultKey, JSON.stringify(audioResult));
       else window.localStorage.removeItem(audioResultKey);
@@ -2028,7 +2043,7 @@ function DayOne({ sourceText, addVocab, savedCorrections, removeVocabByWord, sou
         <p className="mb-3 text-xs text-[var(--text-muted)]">{t("v63", "Enregistrez votre résumé à voix haute.")}</p>
         <Recorder label={t("v64", "Enregistrer mon résumé")} persistKey={recordingKey} onRecorded={(url) => { setHasRecording(Boolean(url)); setAudioResult(null); }} onAudioData={setAudioData} />
 
-        {hasRecording && (
+        {(hasRecording || audioResult) && (
           <div className="mt-4 border-t border-[var(--border)] pt-4">
             {!audioResult ? (
               audioData ? (
@@ -2912,6 +2927,7 @@ function DayFour({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
 function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, removeVocabByWord, sourceId }: { sourceText: string; sourceTitle: string | null; addVocab: (e: { word: string; def: string; context?: string; type?: "vocab" | "phrase" | "correction" }) => void; level: string; savedCorrections?: Set<string>; removeVocabByWord?: (word: string) => void; sourceId: string | null; }) {
   const audioResultKey = `cj-correction-day5-${resourceSegment(sourceId)}`;
   const recordingKey = `cj-recording-day5-${resourceSegment(sourceId)}`;
+  const persistedAudioResult = useRef(false);
   const [hasRecording, setHasRecording] = useState(false);
   const [audioResult, setAudioResult] = useState<CorrectResult | null>(() => {
     if (typeof window === "undefined") return null;
@@ -3007,6 +3023,10 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
   }, [sourceText, TOPIC_KEY]);
 
   useEffect(() => {
+    if (!persistedAudioResult.current) {
+      persistedAudioResult.current = true;
+      return;
+    }
     try {
       if (audioResult) writeLs(audioResultKey, JSON.stringify(audioResult));
       else window.localStorage.removeItem(audioResultKey);
@@ -3085,7 +3105,7 @@ function DayFive({ sourceText, sourceTitle, addVocab, level, savedCorrections, r
         <p className="cj-mono mb-1 text-[10px] uppercase tracking-wider text-[#B08D57]">{t("v95", "Votre présentation")}</p>
         <p className="mb-3 text-xs text-[var(--text-muted)]">{t("v96", "Enregistrez votre présentation à voix haute.")}</p>
         <Recorder label={t("v97", "Enregistrer ma présentation")} persistKey={recordingKey} onRecorded={(url) => { setHasRecording(Boolean(url)); setAudioResult(null); }} onAudioData={setAudioData} />
-        {hasRecording && (
+        {(hasRecording || audioResult) && (
           <div className="mt-4 border-t border-[var(--border)] pt-4">
             {!audioResult ? (
               audioData ? (
@@ -3315,7 +3335,12 @@ function JournalView({ addVocab, level, savedCorrections, removeVocabByWord }: {
       return raw ? (JSON.parse(raw) as CorrectResult) : null;
     } catch { return null; }
   });
+  const persistedJournalAudioResult = useRef(false);
   useEffect(() => {
+    if (!persistedJournalAudioResult.current) {
+      persistedJournalAudioResult.current = true;
+      return;
+    }
     try {
       if (audioResult) writeLs(journalAudioResultKey, JSON.stringify(audioResult));
       else window.localStorage.removeItem(journalAudioResultKey);
@@ -3605,7 +3630,7 @@ function JournalView({ addVocab, level, savedCorrections, removeVocabByWord }: {
         <p className="cj-mono mb-1 text-[10px] uppercase tracking-wider text-[var(--accent-text)]">{t("v108", "Entrée orale (optionnel)")}</p>
         <p className="mb-3 text-xs text-[var(--text-muted)]">{t("v109", "Enregistrez votre entrée de journal à voix haute.")}</p>
         <Recorder key={recorderKey} label={t("v110", "Enregistrer mon entrée")} persistKey={journalRecordingKey} onRecorded={(url) => { setHasRecording(Boolean(url)); setAudioResult(null); }} onAudioData={setAudioData} />
-        {hasRecording && (
+        {(hasRecording || audioResult) && (
           <div className="mt-4 border-t border-[var(--border)] pt-4">
             {!audioResult ? (
               audioData ? (
@@ -4509,7 +4534,12 @@ export function CinqJoursApp(props: {
     }
   }, [videoId]);
 
+  const persistedVocab = useRef(false);
   useEffect(() => {
+    if (!persistedVocab.current) {
+      persistedVocab.current = true;
+      return;
+    }
     try {
       writeLs(lsKey, JSON.stringify(vocab));
     } catch {
@@ -4517,7 +4547,12 @@ export function CinqJoursApp(props: {
     }
   }, [vocab, lsKey]);
 
+  const persistedNotes = useRef(false);
   useEffect(() => {
+    if (!persistedNotes.current) {
+      persistedNotes.current = true;
+      return;
+    }
     try {
       writeLs("cj-notes", JSON.stringify(notes));
     } catch {

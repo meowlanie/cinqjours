@@ -311,5 +311,22 @@
   "terms.footer.link": "使用条款",
   "issues.footer.link": "报告问题",
   "footer.nav.a11y": "法律与联系",
-  "settings.about": "关于 Cinq jours"
+  "settings.about": "关于 Cinq jours",
+  "sync.recovery.copies": "恢复较早的副本",
+  "sync.recovery.loading": "正在加载副本…",
+  "sync.recovery.empty": "在 Google Drive 中未找到较早的副本。",
+  "sync.recovery.restore": "恢复",
+  "sync.recovery.restoreConfirm": "恢复这个副本？你当前的数据会先保存到 Google Drive。",
+  "sync.recovery.restoreFailed": "无法恢复该副本。请检查网络连接后重试。",
+  "sync.recovery.loadFailed": "无法加载较早的副本。请检查网络连接后重试。",
+  "sync.recovery.summary.words.one": "1 个单词短语",
+  "sync.recovery.summary.words.other": "{n} 个单词短语",
+  "sync.recovery.summary.notes.one": "1 条笔记",
+  "sync.recovery.summary.notes.other": "{n} 条笔记",
+  "sync.recovery.summary.journal.one": "1 篇日记",
+  "sync.recovery.summary.journal.other": "{n} 篇日记",
+  "sync.recovery.summary.exercises.one": "1 个练习",
+  "sync.recovery.summary.exercises.other": "{n} 个练习",
+  "sync.recovery.summary.sources.one": "1 个资源",
+  "sync.recovery.summary.sources.other": "{n} 个资源"
 }

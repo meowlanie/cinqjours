@@ -474,5 +474,22 @@
   "home.close.cta": "Start your five days",
   "settings.about": "About Cinq jours",
   "privacy.rights.title": "Your rights",
-  "privacy.rights.body": "If you are in the EU or the UK, you have the right to ask for a copy of anything held about you, to have it corrected or deleted, to object to how it is used, and to complain to a data protection authority in your country."
+  "privacy.rights.body": "If you are in the EU or the UK, you have the right to ask for a copy of anything held about you, to have it corrected or deleted, to object to how it is used, and to complain to a data protection authority in your country.",
+  "sync.recovery.copies": "Recover an older copy",
+  "sync.recovery.loading": "Loading copies…",
+  "sync.recovery.empty": "No older copies found in Google Drive.",
+  "sync.recovery.restore": "Restore",
+  "sync.recovery.restoreConfirm": "Restore this copy? Your current data is saved in Google Drive first.",
+  "sync.recovery.restoreFailed": "Could not restore that copy. Check your connection and try again.",
+  "sync.recovery.loadFailed": "Could not load older copies. Check your connection and try again.",
+  "sync.recovery.summary.words.one": "1 word or phrase",
+  "sync.recovery.summary.words.other": "{n} words and phrases",
+  "sync.recovery.summary.notes.one": "1 note",
+  "sync.recovery.summary.notes.other": "{n} notes",
+  "sync.recovery.summary.journal.one": "1 journal entry",
+  "sync.recovery.summary.journal.other": "{n} journal entries",
+  "sync.recovery.summary.exercises.one": "1 exercise",
+  "sync.recovery.summary.exercises.other": "{n} exercises",
+  "sync.recovery.summary.sources.one": "1 source",
+  "sync.recovery.summary.sources.other": "{n} sources"
 }

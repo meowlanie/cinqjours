@@ -6,12 +6,16 @@ import { useSettings } from "@/lib/settings";
 import {
   disconnectSync,
   downloadOlderCopy,
+  listOlderCopies,
   resolveFirstConnect,
+  restoreOlderCopy,
   syncNow,
   useSyncStatus,
+  type OlderCopy,
   type SyncErrorKind,
 } from "@/lib/sync/engine";
 import { lastSyncedLabel } from "@/lib/sync/format";
+import type { SnapshotSummary } from "@/lib/sync/summary";
 import { Field } from "@/components/LanguagePickers";
 
 const DOT: Record<string, string> = {
@@ -102,6 +106,46 @@ function Ghost({ children, onClick, busy }: { children: React.ReactNode; onClick
   );
 }
 
+function copyContents(summary: SnapshotSummary, t: (k: string, f: string) => string): string {
+  const parts: string[] = [];
+  if (summary.words > 0) {
+    parts.push(
+      summary.words === 1
+        ? t("sync.recovery.summary.words.one", "1 word or phrase").replace("{n}", "1")
+        : t("sync.recovery.summary.words.other", "{n} words and phrases").replace("{n}", String(summary.words))
+    );
+  }
+  if (summary.notes > 0) {
+    parts.push(
+      summary.notes === 1
+        ? t("sync.recovery.summary.notes.one", "1 note").replace("{n}", "1")
+        : t("sync.recovery.summary.notes.other", "{n} notes").replace("{n}", String(summary.notes))
+    );
+  }
+  if (summary.journal > 0) {
+    parts.push(
+      summary.journal === 1
+        ? t("sync.recovery.summary.journal.one", "1 journal entry").replace("{n}", "1")
+        : t("sync.recovery.summary.journal.other", "{n} journal entries").replace("{n}", String(summary.journal))
+    );
+  }
+  if (summary.exercises > 0) {
+    parts.push(
+      summary.exercises === 1
+        ? t("sync.recovery.summary.exercises.one", "1 exercise").replace("{n}", "1")
+        : t("sync.recovery.summary.exercises.other", "{n} exercises").replace("{n}", String(summary.exercises))
+    );
+  }
+  if (summary.sources > 0) {
+    parts.push(
+      summary.sources === 1
+        ? t("sync.recovery.summary.sources.one", "1 source").replace("{n}", "1")
+        : t("sync.recovery.summary.sources.other", "{n} sources").replace("{n}", String(summary.sources))
+    );
+  }
+  return parts.join(" · ");
+}
+
 function reasonFor(error: SyncErrorKind | undefined, t: (k: string, f: string) => string): string | null {
   switch (error) {
     case "noAccount":
@@ -122,10 +166,14 @@ function reasonFor(error: SyncErrorKind | undefined, t: (k: string, f: string) =
 }
 
 export function SyncCard() {
-  const { t } = useSettings();
+  const { t, uiLocale } = useSettings();
   const status = useSyncStatus();
   const [choice, setChoice] = useState<"local" | "cloud" | "merge" | null>(null);
   const [openRecovery, setOpenRecovery] = useState(false);
+  const [openCopies, setOpenCopies] = useState(false);
+  const [copies, setCopies] = useState<OlderCopy[] | null>(null);
+  const [copiesBusy, setCopiesBusy] = useState(false);
+  const [copiesError, setCopiesError] = useState<string | null>(null);
   const [notice] = useState<"denied" | "unavailable" | null>(() => {
     if (typeof window === "undefined") return null;
     const result = new URLSearchParams(window.location.search).get("sync");
@@ -156,6 +204,37 @@ export function SyncCard() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openRecovery]);
+
+  const toggleCopies = async () => {
+    if (openCopies) {
+      setOpenCopies(false);
+      return;
+    }
+    setOpenCopies(true);
+    setCopiesBusy(true);
+    setCopiesError(null);
+    try {
+      setCopies(await listOlderCopies());
+    } catch {
+      setCopiesError(t("sync.recovery.loadFailed", "Could not load older copies. Check your connection and try again."));
+    } finally {
+      setCopiesBusy(false);
+    }
+  };
+
+  const handleRestore = async (copy: OlderCopy) => {
+    if (copiesBusy) return;
+    if (!window.confirm(t("sync.recovery.restoreConfirm", "Restore this copy? Your current data is saved in Google Drive first."))) return;
+    setCopiesBusy(true);
+    setCopiesError(null);
+    const ok = await restoreOlderCopy(copy.id);
+    if (ok) {
+      window.location.reload();
+      return;
+    }
+    setCopiesBusy(false);
+    setCopiesError(t("sync.recovery.restoreFailed", "Could not restore that copy. Check your connection and try again."));
+  };
 
   if (status.phase === "disabled") return null;
 
@@ -379,6 +458,60 @@ export function SyncCard() {
             ) : null}
           </div>
         ) : null}
+
+        <div className="mt-3 border-t border-[var(--border)] pt-2">
+          <button
+            type="button"
+            onClick={() => void toggleCopies()}
+            aria-expanded={openCopies}
+            aria-controls="sync-copies"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text)] underline decoration-[#B08D57] underline-offset-2"
+          >
+            {t("sync.recovery.copies", "Recover an older copy")}
+            <ChevronDown size={12} aria-hidden className={openCopies ? "rotate-180" : ""} />
+          </button>
+          {openCopies ? (
+            <div id="sync-copies" className="mt-2 space-y-2">
+              {copiesBusy && !copies ? (
+                <p className="text-xs text-[var(--text-muted)]">{t("sync.recovery.loading", "Loading copies…")}</p>
+              ) : null}
+              {copies && copies.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {t("sync.recovery.empty", "No older copies found in Google Drive.")}
+                </p>
+              ) : null}
+              {copies?.map((copy) => (
+                <div
+                  key={copy.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-white/60 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    {copy.createdAt ? (
+                      <p className="text-sm font-semibold text-[var(--text)]">
+                        {new Date(copy.createdAt).toLocaleString(uiLocale)}
+                      </p>
+                    ) : null}
+                    {copy.summary ? (
+                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                        {copyContents(copy.summary, t)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={copiesBusy}
+                    onClick={() => void handleRestore(copy)}
+                    aria-label={copy.createdAt ? `${t("sync.recovery.restore", "Restore")} ${new Date(copy.createdAt).toLocaleString(uiLocale)}` : t("sync.recovery.restore", "Restore")}
+                    className="shrink-0 rounded-full border border-[#26222033] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[#26222008] disabled:opacity-50"
+                  >
+                    {t("sync.recovery.restore", "Restore")}
+                  </button>
+                </div>
+              ))}
+              {copiesError ? <p className="text-xs leading-relaxed text-[#B5432E]">{copiesError}</p> : null}
+            </div>
+          ) : null}
+        </div>
 
       </div>
     </Field>

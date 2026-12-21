@@ -81,6 +81,17 @@ function fnv(str: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
+function isEmptyContainer(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") {
+    const s = value.trim();
+    return s === "" || s === "[]" || s === "{}";
+  }
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === "object") return Object.keys(value as Record<string, unknown>).length === 0;
+  return false;
+}
+
 export function hashValue(entry: Entry | null | undefined): string | null {
   if (!entry) return null;
   if (entry.d) return DELETED_HASH;
@@ -123,6 +134,10 @@ export function merge(
       if (localChanged && !remoteChanged) {
         keep = l;
       } else if (!localChanged && remoteChanged) {
+        keep = r;
+      } else if (b === null && !l.d && !r.d && isEmptyContainer(l.v) && !isEmptyContainer(r.v)) {
+        // First connect: an empty scaffold written by a page load must never
+        // beat real progress already in Google Drive.
         keep = r;
       } else {
         // Both moved. Newest stamp wins; local breaks a tie because it is the

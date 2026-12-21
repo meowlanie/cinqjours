@@ -30,9 +30,10 @@ const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 export const DOC_NAME = "cj-sync-state.json";
 export const SNAPSHOT_PREFIX = "cj-sync-snapshot-";
 
-interface DriveFile {
+export interface DriveFile {
   id: string;
   name?: string;
+  createdTime?: string;
   modifiedTime?: string;
 }
 
@@ -147,14 +148,14 @@ export class DriveClient {
   async writeSnapshot(doc: SyncDoc, label: string): Promise<void> {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     await this.createFile(`${SNAPSHOT_PREFIX}${stamp}-${label}.json`, JSON.stringify(doc));
-    await this.pruneSnapshots(3);
+    await this.pruneSnapshots(10);
   }
 
   async listSnapshots(): Promise<DriveFile[]> {
     const params = new URLSearchParams({
       spaces: "appDataFolder",
       q: `name contains '${SNAPSHOT_PREFIX}' and trashed = false`,
-      fields: "files(id,name,modifiedTime)",
+      fields: "files(id,name,createdTime,modifiedTime)",
       orderBy: "name desc",
       pageSize: "20",
     });

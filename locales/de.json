@@ -311,5 +311,22 @@
   "terms.footer.link": "Nutzungsbedingungen",
   "issues.footer.link": "Ein Problem melden",
   "footer.nav.a11y": "Rechtliches und Kontakt",
-  "settings.about": "Über Cinq jours"
+  "settings.about": "Über Cinq jours",
+  "sync.recovery.copies": "Ältere Kopie wiederherstellen",
+  "sync.recovery.loading": "Kopien werden geladen…",
+  "sync.recovery.empty": "Keine älteren Kopien in deinem Google Drive gefunden.",
+  "sync.recovery.restore": "Wiederherstellen",
+  "sync.recovery.restoreConfirm": "Diese Kopie wiederherstellen? Deine aktuellen Daten werden zuerst in deinem Google Drive gespeichert.",
+  "sync.recovery.restoreFailed": "Diese Kopie konnte nicht wiederhergestellt werden. Prüfe deine Verbindung und versuche es erneut.",
+  "sync.recovery.loadFailed": "Ältere Kopien konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+  "sync.recovery.summary.words.one": "1 Wort oder Ausdruck",
+  "sync.recovery.summary.words.other": "{n} Wörter und Ausdrücke",
+  "sync.recovery.summary.notes.one": "1 Notiz",
+  "sync.recovery.summary.notes.other": "{n} Notizen",
+  "sync.recovery.summary.journal.one": "1 Tagebucheintrag",
+  "sync.recovery.summary.journal.other": "{n} Tagebucheinträge",
+  "sync.recovery.summary.exercises.one": "1 Übung",
+  "sync.recovery.summary.exercises.other": "{n} Übungen",
+  "sync.recovery.summary.sources.one": "1 Quelle",
+  "sync.recovery.summary.sources.other": "{n} Quellen"
 }

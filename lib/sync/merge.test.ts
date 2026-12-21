@@ -13,6 +13,29 @@ const base = (doc: EntryMap): HashMap => {
 };
 
 describe("isSyncableId", () => {
+  it("syncs every exercise, journal and oral correction key used by the app", () => {
+    const keys = [
+      "ls:cj-vocab",
+      "ls:cj-notes",
+      "ls:cj-text-summary-vid1",
+      "ls:cj-correction-summary-vid1",
+      "ls:cj-text-writing-vid1",
+      "ls:cj-correction-writing-vid1",
+      "ls:cj-topic-writing-vid1",
+      "ls:cj-jour3-v2-vid1",
+      "ls:cj-topic-speaking-vid1",
+      "ls:cj-correction-audio-v2-vid1",
+      "ls:cj-correction-day5-vid1",
+      "ls:cj-journal-entries",
+      "ls:cj-journal-prompt",
+      "ls:cj-text-journal-none",
+      "ls:cj-correction-journal-none",
+      "ls:cj-correction-journal-audio",
+      "res:dQw4w9WgXcQ",
+    ];
+    for (const key of keys) expect(isSyncableId(key), key).toBe(true);
+  });
+
   it("syncs user state and resources, not caches or sync bookkeeping", () => {
     expect(isSyncableId("ls:cj-notes")).toBe(true);
     expect(isSyncableId("ls:cj-brand-new-feature-state")).toBe(true);
@@ -138,5 +161,26 @@ describe("merge", () => {
     const r = merge(local, remote, {}, { now: NOW });
     expect(r.merged["ls:cj-notes"].v).toBe("[device a]");
     expect(r.conflicts).toHaveLength(1);
+  });
+
+  it("keeps real Drive progress over empty mounted defaults on a first connect", () => {
+    const local: EntryMap = {
+      "ls:cj-vocab": ent("[]", at(30)),
+      "ls:cj-notes": ent("{}", at(30)),
+      "ls:cj-journal-entries": ent("[]", at(30)),
+      "ls:cj-text-journal-none": ent("", at(30)),
+    };
+    const remote: EntryMap = {
+      "ls:cj-vocab": ent('[{"word":"bonjour"}]', at(10)),
+      "ls:cj-notes": ent('{"bonjour":"hello"}', at(10)),
+      "ls:cj-journal-entries": ent('[{"id":"1"}]', at(10)),
+      "ls:cj-text-journal-none": ent("mon texte", at(10)),
+    };
+    const r = merge(local, remote, {}, { now: NOW });
+    expect(r.merged["ls:cj-vocab"].v).toBe('[{"word":"bonjour"}]');
+    expect(r.merged["ls:cj-notes"].v).toBe('{"bonjour":"hello"}');
+    expect(r.merged["ls:cj-journal-entries"].v).toBe('[{"id":"1"}]');
+    expect(r.merged["ls:cj-text-journal-none"].v).toBe("mon texte");
+    expect(r.conflicts).toEqual([]);
   });
 });

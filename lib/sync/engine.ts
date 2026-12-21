@@ -9,6 +9,7 @@ import { applyEntries, collectEntries, idToLsKey } from "./local";
 import { readMeta, resetMeta, writeMeta, type SyncMeta } from "./meta";
 import { DriveClient, DriveError } from "./drive";
 import type { BackupPayload } from "@/lib/storage";
+import { hasStudyContent, summarizeEntries, type SnapshotSummary } from "./summary";
 
 export type SyncErrorKind =
   | "noAccount"
@@ -28,6 +29,22 @@ export interface SyncStatus {
   error?: SyncErrorKind;
   needsReconnect?: boolean;
   firstConnect?: { localHasState: boolean; remoteCount: number };
+}
+
+export type CopyLabel =
+  | "pre-merge"
+  | "replaced-by-device"
+  | "replaced-by-drive"
+  | "before-delete"
+  | "before-restore"
+  | "other";
+
+export interface OlderCopy {
+  id: string;
+  name: string;
+  createdAt?: string;
+  kind: CopyLabel;
+  summary?: SnapshotSummary;
 }
 
 let snapshot: SyncStatus = { phase: "disabled", conflicts: 0 };
@@ -127,6 +144,34 @@ function localHasState(entries: EntryMap): boolean {
   return Object.values(entries).some((e) => !e.d);
 }
 
+function copyKind(name: string): CopyLabel {
+  for (const kind of ["pre-merge", "replaced-by-device", "replaced-by-drive", "before-delete", "before-restore"] as const) {
+    if (name.endsWith(`-${kind}.json`)) return kind;
+  }
+  return "other";
+}
+
+function localDoc(meta: SyncMeta, entries: EntryMap) {
+  return { v: 1 as const, device: meta.device, writtenAt: new Date().toISOString(), entries };
+}
+
+async function writeStudySnapshot(
+  drive: DriveClient,
+  doc: { v: 1; device: string; writtenAt: string; entries: EntryMap },
+  label: string
+): Promise<void> {
+  if (!hasStudyContent(doc.entries)) return;
+  await drive.writeSnapshot(doc, label);
+}
+
+function hasDestructiveApply(local: EntryMap, merged: EntryMap, appliedLocally: string[]): boolean {
+  return appliedLocally.some((id) => {
+    const before = local[id];
+    const after = merged[id];
+    return Boolean(before && !before.d && (!after || after.d));
+  });
+}
+
 function remoteCount(entries: EntryMap): number {
   return Object.values(entries).filter((e) => !e.d).length;
 }
@@ -197,7 +242,10 @@ export async function syncNow(): Promise<void> {
     }
 
     const result: MergeResult = merge(local, remoteEntries, meta.base);
-    if (result.conflicts.length > 0) await drive.writeSnapshot(remote, "pre-merge");
+    if (result.conflicts.length > 0) await writeStudySnapshot(drive, remote, "pre-merge");
+    if (hasDestructiveApply(local, result.merged, result.appliedLocally)) {
+      await writeStudySnapshot(drive, localDoc(meta, local), "before-delete");
+    }
 
     const failed = result.appliedLocally.length
       ? await applyEntries(result.merged, result.appliedLocally)
@@ -254,7 +302,7 @@ export async function resolveFirstConnect(choice: "local" | "cloud" | "merge"): 
 
     if (choice === "cloud") {
       const localDoc = { v: 1 as const, device: meta.device, writtenAt: new Date().toISOString(), entries: local };
-      await drive.writeSnapshot(localDoc, "replaced-by-drive");
+      await writeStudySnapshot(drive, localDoc, "replaced-by-drive");
       const failed = await applyEntries(remoteEntries, Object.keys(remoteEntries), { prune: true });
       const next = commitMeta({ ...meta, fileId: file.id }, remoteEntries, failed, baseWithout(hashes(remoteEntries), failed));
       setStatus({ phase: "connected", lastSync: next.lastSync, conflicts: 0, firstConnect: undefined });
@@ -263,7 +311,7 @@ export async function resolveFirstConnect(choice: "local" | "cloud" | "merge"): 
     }
 
     if (choice === "local") {
-      await drive.writeSnapshot(remote, "replaced-by-device");
+      await writeStudySnapshot(drive, remote, "replaced-by-device");
       const fileId = await drive.writeDoc(
         { v: 1, device: meta.device, writtenAt: new Date().toISOString(), entries: local },
         file.id
@@ -274,7 +322,10 @@ export async function resolveFirstConnect(choice: "local" | "cloud" | "merge"): 
     }
 
     const result = merge(local, remoteEntries, {}, { now });
-    if (result.conflicts.length > 0) await drive.writeSnapshot(remote, "pre-merge");
+    if (result.conflicts.length > 0) await writeStudySnapshot(drive, remote, "pre-merge");
+    if (hasDestructiveApply(local, result.merged, result.appliedLocally)) {
+      await writeStudySnapshot(drive, localDoc(meta, local), "before-delete");
+    }
     const failed = result.appliedLocally.length
       ? await applyEntries(result.merged, result.appliedLocally)
       : [];
@@ -338,13 +389,90 @@ function toBackup(doc: { entries: EntryMap }): BackupPayload {
   };
 }
 
-export async function downloadOlderCopy(): Promise<boolean> {
+export async function listOlderCopies(): Promise<OlderCopy[]> {
+  const token = await getAccessToken();
+  const drive = new DriveClient(token);
+  const files = await drive.listSnapshots();
+  const copies = await Promise.all(
+    files.map(async (f): Promise<OlderCopy | null> => {
+      const name = f.name ?? "";
+      let summary: SnapshotSummary | undefined;
+      let hasContent = true;
+      try {
+        const entries = (await drive.readSnapshot(f.id)).entries ?? {};
+        summary = summarizeEntries(entries);
+        hasContent = hasStudyContent(entries);
+      } catch {
+        /* a copy with unreadable contents can still be restored */
+      }
+      if (!hasContent) {
+        try {
+          await drive.deleteFile(f.id);
+        } catch {
+          /* cleanup is best effort */
+        }
+        return null;
+      }
+      return {
+        id: f.id,
+        name,
+        createdAt: f.createdTime ?? f.modifiedTime,
+        kind: copyKind(name),
+        summary,
+      };
+    })
+  );
+  return copies.filter((copy): copy is OlderCopy => copy !== null);
+}
+
+export async function restoreOlderCopy(fileId: string): Promise<boolean> {
+  if (busy) return false;
+  busy = true;
+  setStatus({ phase: "syncing" });
+  try {
+    const meta = readMeta();
+    const token = await getAccessToken();
+    const drive = new DriveClient(token);
+    const resources = await loadResourceStore();
+    const now = Date.now();
+    await writeStudySnapshot(drive, localDoc(meta, collectEntries({}, {}, resources, now)), "before-restore");
+
+    const copy = await drive.readSnapshot(fileId);
+    const entries = copy.entries ?? {};
+    const ids = Object.keys(entries).filter((id) => isSyncableId(id) && !entries[id].d);
+    const failed = ids.length ? await applyEntries(entries, ids) : [];
+
+    const restoredResources = await loadResourceStore();
+    const local = collectEntries({}, {}, restoredResources, Date.now());
+    const file = await drive.findDocFile();
+    const remoteEntries = file ? (await drive.readDoc(file.id)).entries ?? {} : {};
+    const newestRemote = Math.max(0, ...Object.values(remoteEntries).map((e) => e.t ?? 0));
+    const restoreStamp = Math.max(Date.now(), newestRemote + 1);
+    for (const entry of Object.values(local)) entry.t = Math.max(entry.t, restoreStamp);
+    const result = merge(local, remoteEntries, {}, { now: restoreStamp });
+    if (result.conflicts.length > 0) {
+      await writeStudySnapshot(drive, localDoc(meta, remoteEntries), "pre-merge");
+    }
+    const newFileId = await drive.writeDoc(localDoc(meta, result.merged), file?.id);
+    const next = commitMeta({ ...meta, fileId: newFileId }, result.merged, failed, baseWithout(result.nextBase, failed));
+    setStatus({ phase: "connected", lastSync: next.lastSync, conflicts: 0, error: undefined, needsReconnect: false });
+    return true;
+  } catch (e) {
+    handleFailure(e);
+    return false;
+  } finally {
+    busy = false;
+  }
+}
+
+export async function downloadOlderCopy(fileId?: string): Promise<boolean> {
   try {
     const token = await getAccessToken();
     const drive = new DriveClient(token);
     const files = await drive.listSnapshots();
     if (files.length === 0) return false;
-    const doc = await drive.readSnapshot(files[0].id);
+    const chosen = fileId ?? files[0].id;
+    const doc = await drive.readSnapshot(chosen);
     const blob = new Blob([JSON.stringify(toBackup(doc))], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

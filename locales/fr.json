@@ -311,5 +311,22 @@
   "terms.footer.link": "Conditions d'utilisation",
   "issues.footer.link": "Signaler un problème",
   "footer.nav.a11y": "Mentions légales et contact",
-  "settings.about": "À propos de Cinq jours"
+  "settings.about": "À propos de Cinq jours",
+  "sync.recovery.copies": "Récupérer une copie plus ancienne",
+  "sync.recovery.loading": "Chargement des copies…",
+  "sync.recovery.empty": "Aucune copie plus ancienne trouvée dans votre Google Drive.",
+  "sync.recovery.restore": "Restaurer",
+  "sync.recovery.restoreConfirm": "Restaurer cette copie ? Vos données actuelles sont d'abord enregistrées dans votre Google Drive.",
+  "sync.recovery.restoreFailed": "Impossible de restaurer cette copie. Vérifiez votre connexion et réessayez.",
+  "sync.recovery.loadFailed": "Impossible de charger les copies plus anciennes. Vérifiez votre connexion et réessayez.",
+  "sync.recovery.summary.words.one": "1 mot ou expression",
+  "sync.recovery.summary.words.other": "{n} mots et expressions",
+  "sync.recovery.summary.notes.one": "1 note",
+  "sync.recovery.summary.notes.other": "{n} notes",
+  "sync.recovery.summary.journal.one": "1 entrée de journal",
+  "sync.recovery.summary.journal.other": "{n} entrées de journal",
+  "sync.recovery.summary.exercises.one": "1 exercice",
+  "sync.recovery.summary.exercises.other": "{n} exercices",
+  "sync.recovery.summary.sources.one": "1 source",
+  "sync.recovery.summary.sources.other": "{n} sources"
 }
