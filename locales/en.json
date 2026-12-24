@@ -482,6 +482,7 @@
   "sync.recovery.restoreConfirm": "Restore this copy? Your current data is saved in Google Drive first.",
   "sync.recovery.restoreFailed": "Could not restore that copy. Check your connection and try again.",
   "sync.recovery.loadFailed": "Could not load older copies. Check your connection and try again.",
+  "sync.recovery.unreadable": "Could not read what is inside.",
   "sync.recovery.summary.words.one": "1 word or phrase",
   "sync.recovery.summary.words.other": "{n} words and phrases",
   "sync.recovery.summary.notes.one": "1 note",

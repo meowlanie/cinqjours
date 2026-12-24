@@ -93,3 +93,11 @@ body {
 .cj-mono {
   font-family: var(--font-mono), monospace;
 }
+
+/* Buttons and links get the brand focus ring (Antique Gold, DESIGN.md) instead
+   of the OS blue box. */
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #b08d57;
+  outline-offset: 2px;
+}

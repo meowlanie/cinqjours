@@ -4,12 +4,13 @@ import { getSyncStatus, resolveFirstConnect, startSync, stopSync } from "./engin
 import { readMeta, writeMeta } from "./meta";
 
 const NOW = Date.now();
+const LOCAL_NOTES = JSON.stringify({ bonjour: "salut" });
 const REMOTE_DOC = {
   v: 1,
   device: "dev_other",
   writtenAt: new Date(NOW - 60_000).toISOString(),
   entries: {
-    "ls:cj-notes": { v: "[from the other device]", t: NOW - 60_000 },
+    "ls:cj-notes": { v: JSON.stringify({ merci: "thanks" }), t: NOW - 60_000 },
     "ls:cj-topic-a": { v: "travel", t: NOW - 60_000 },
   },
 };
@@ -72,7 +73,7 @@ describe("sync engine", () => {
     writes.length = 0;
     created.length = 0;
     writeMeta({ device: "dev_me", base: {}, stamps: {} });
-    window.localStorage.setItem("cj-notes", "[written here]");
+    window.localStorage.setItem("cj-notes", LOCAL_NOTES);
     window.localStorage.setItem("cj-only-here", "1");
     mockFetch();
   });
@@ -94,7 +95,7 @@ describe("sync engine", () => {
 
     // Local progress survived, the remote-only topic arrived, and the local-only
     // key was not dropped by a merge.
-    expect(window.localStorage.getItem("cj-notes")).toBe("[written here]");
+    expect(window.localStorage.getItem("cj-notes")).toBe(LOCAL_NOTES);
     expect(window.localStorage.getItem("cj-topic-a")).toBe("travel");
     expect(window.localStorage.getItem("cj-only-here")).toBe("1");
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeEntries } from "./summary";
+import { hasStudyContent, summarizeEntries } from "./summary";
 import type { EntryMap } from "./merge";
 
 const NOW = 1_800_000_000_000;
@@ -49,5 +49,27 @@ describe("summarizeEntries", () => {
         "ls:cj-correction-day5-vid1": { t: NOW, d: true },
       })
     ).toEqual({ words: 0, notes: 0, journal: 0, exercises: 0, sources: 0 });
+  });
+});
+
+describe("hasStudyContent", () => {
+  it("agrees with the counts: a kept copy always has something to list", () => {
+    const cases: Array<[string, EntryMap]> = [
+      ["empty", {}],
+      ["settings", { "ls:cj-lang": { v: "fr", t: NOW } }],
+      ["prompts", { "ls:cj-journal-prompts": { v: JSON.stringify(["pourquoi ici"]), t: NOW } }],
+      ["toggle", { "ls:cj-dict-en-fr": { v: "true", t: NOW } }],
+    ];
+    for (const [name, entries] of cases) {
+      const s = summarizeEntries(entries);
+      const anyCount = s.words > 0 || s.notes > 0 || s.journal > 0 || s.exercises > 0 || s.sources > 0;
+      expect(hasStudyContent(entries), name).toBe(anyCount);
+    }
+  });
+
+  it("is true when one of the five counts sees the entry", () => {
+    expect(hasStudyContent({ "ls:cj-vocab": { v: JSON.stringify([{ word: "bonjour" }]), t: NOW } })).toBe(true);
+    expect(hasStudyContent({ "res:vid1": { v: { video_id: "vid1" }, t: NOW } })).toBe(true);
+    expect(hasStudyContent({ "ls:cj-text-journal-none": { v: "brouillon", t: NOW } })).toBe(true);
   });
 });

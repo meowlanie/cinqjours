@@ -319,6 +319,7 @@
   "sync.recovery.restoreConfirm": "恢复这个副本？你当前的数据会先保存到 Google Drive。",
   "sync.recovery.restoreFailed": "无法恢复该副本。请检查网络连接后重试。",
   "sync.recovery.loadFailed": "无法加载较早的副本。请检查网络连接后重试。",
+  "sync.recovery.unreadable": "无法读取里面的内容。",
   "sync.recovery.summary.words.one": "1 个单词短语",
   "sync.recovery.summary.words.other": "{n} 个单词短语",
   "sync.recovery.summary.notes.one": "1 条笔记",

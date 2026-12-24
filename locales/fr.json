@@ -319,6 +319,7 @@
   "sync.recovery.restoreConfirm": "Restaurer cette copie ? Vos données actuelles sont d'abord enregistrées dans votre Google Drive.",
   "sync.recovery.restoreFailed": "Impossible de restaurer cette copie. Vérifiez votre connexion et réessayez.",
   "sync.recovery.loadFailed": "Impossible de charger les copies plus anciennes. Vérifiez votre connexion et réessayez.",
+  "sync.recovery.unreadable": "Impossible de lire son contenu.",
   "sync.recovery.summary.words.one": "1 mot ou expression",
   "sync.recovery.summary.words.other": "{n} mots et expressions",
   "sync.recovery.summary.notes.one": "1 note",

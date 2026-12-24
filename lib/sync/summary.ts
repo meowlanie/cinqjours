@@ -88,23 +88,10 @@ export function summarizeEntries(entries: EntryMap): SnapshotSummary {
   return { words, notes, journal, exercises: exercises.size, sources };
 }
 
-const SETTINGS_KEYS = new Set([
-  "cj-lang",
-  "cj-target-lang",
-  "cj-translate-lang",
-  "cj-trans-override",
-  "cj-level",
-  "cj-onboarded",
-  "cj-last-source-id",
-  "cj-carnet-lang-v2",
-  "cj-correction-src-v2",
-]);
-
 export function hasStudyContent(entries: EntryMap): boolean {
-  return Object.entries(entries).some(([id, entry]) => {
-    if (!hasValue(entry)) return false;
-    if (id.startsWith("res:")) return true;
-    if (!id.startsWith("ls:")) return false;
-    return !SETTINGS_KEYS.has(id.slice(3));
-  });
+  // Same test as the copy list's counts, so a listed copy always shows a
+  // non-empty second line: anything outside the five counts (settings keys,
+  // journal prompts, dictionary toggles) does not make a copy worth keeping.
+  const s = summarizeEntries(entries);
+  return s.words > 0 || s.notes > 0 || s.journal > 0 || s.exercises > 0 || s.sources > 0;
 }

@@ -319,6 +319,7 @@
   "sync.recovery.restoreConfirm": "Diese Kopie wiederherstellen? Deine aktuellen Daten werden zuerst in deinem Google Drive gespeichert.",
   "sync.recovery.restoreFailed": "Diese Kopie konnte nicht wiederhergestellt werden. Prüfe deine Verbindung und versuche es erneut.",
   "sync.recovery.loadFailed": "Ältere Kopien konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
+  "sync.recovery.unreadable": "Der Inhalt konnte nicht gelesen werden.",
   "sync.recovery.summary.words.one": "1 Wort oder Ausdruck",
   "sync.recovery.summary.words.other": "{n} Wörter und Ausdrücke",
   "sync.recovery.summary.notes.one": "1 Notiz",

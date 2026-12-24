@@ -19,6 +19,34 @@ export type SyncErrorKind =
   | "driveFull"
   | "unknown";
 
+// Preview-only demo mode. NEXT_PUBLIC_CJ_SYNC_DEMO=1 makes the sync card show
+// sample copies on a machine without Google credentials. The flag is unset for
+// production builds, so these branches fold away at build time.
+const SYNC_DEMO = process.env.NEXT_PUBLIC_CJ_SYNC_DEMO === "1";
+
+const DEMO_COPIES: OlderCopy[] = [
+  {
+    id: "demo-1",
+    name: "cj-sync-snapshot-2026-12-23T21:04-pre-merge.json",
+    createdAt: "2026-12-23T21:04:00Z",
+    kind: "pre-merge",
+    summary: { words: 12, notes: 5, journal: 2, exercises: 5, sources: 1 },
+  },
+  {
+    id: "demo-2",
+    name: "cj-sync-snapshot-2026-12-21T23:05-replaced-by-drive.json",
+    createdAt: "2026-12-21T23:05:00Z",
+    kind: "replaced-by-drive",
+    summary: { words: 4, notes: 0, journal: 1, exercises: 2, sources: 0 },
+  },
+  {
+    id: "demo-3",
+    name: "cj-sync-snapshot-2026-12-19T09:12-before-delete.json",
+    createdAt: "2026-12-19T09:12:00Z",
+    kind: "before-delete",
+  },
+];
+
 export type SyncPhase = "disabled" | "disconnected" | "connected" | "syncing" | "offline" | "firstConnect" | "error";
 
 export interface SyncStatus {
@@ -207,6 +235,7 @@ function handleFailure(e: unknown): void {
 }
 
 export async function syncNow(): Promise<void> {
+  if (SYNC_DEMO) return;
   if (busy) return;
   if (snapshot.phase === "disabled" || snapshot.phase === "disconnected") return;
   if (snapshot.phase === "firstConnect") return;
@@ -350,6 +379,10 @@ export async function resolveFirstConnect(choice: "local" | "cloud" | "merge"): 
 }
 
 export async function disconnectSync(): Promise<void> {
+  if (SYNC_DEMO) {
+    setStatus({ phase: "disconnected", account: undefined, lastSync: undefined, conflicts: 0, error: undefined });
+    return;
+  }
   try {
     await fetch("/api/sync/disconnect", { method: "POST" });
   } catch {
@@ -390,6 +423,7 @@ function toBackup(doc: { entries: EntryMap }): BackupPayload {
 }
 
 export async function listOlderCopies(): Promise<OlderCopy[]> {
+  if (SYNC_DEMO) return DEMO_COPIES;
   const token = await getAccessToken();
   const drive = new DriveClient(token);
   const files = await drive.listSnapshots();
@@ -426,6 +460,7 @@ export async function listOlderCopies(): Promise<OlderCopy[]> {
 }
 
 export async function restoreOlderCopy(fileId: string): Promise<boolean> {
+  if (SYNC_DEMO) return false;
   if (busy) return false;
   busy = true;
   setStatus({ phase: "syncing" });
@@ -466,6 +501,7 @@ export async function restoreOlderCopy(fileId: string): Promise<boolean> {
 }
 
 export async function downloadOlderCopy(fileId?: string): Promise<boolean> {
+  if (SYNC_DEMO) return false;
   try {
     const token = await getAccessToken();
     const drive = new DriveClient(token);
@@ -542,6 +578,10 @@ export function startSync(opts: { onApplied?: () => void } = {}): () => void {
   onApplied = opts.onApplied ?? null;
 
   void (async () => {
+    if (SYNC_DEMO) {
+      setStatus({ phase: "connected", account: "demo@preview.local", lastSync: Date.now(), conflicts: 0 });
+      return;
+    }
     let status: { configured?: boolean; connected?: boolean; email?: string } = {};
     try {
       const res = await fetch("/api/sync/status", { cache: "no-store" });

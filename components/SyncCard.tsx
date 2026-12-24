@@ -59,7 +59,7 @@ function Primary({
       type="button"
       onClick={onClick}
       aria-disabled={busy ? "true" : undefined}
-      className={`flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)] ${busy ? "cursor-default opacity-60" : ""}`}
+      className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)] ${busy ? "cursor-default opacity-60" : ""}`}
     >
       {busy ? (
         <Loader2 size={15} className="animate-spin" aria-hidden />
@@ -85,7 +85,7 @@ function PrimaryLink({
   return (
     <a
       href={href}
-      className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)]"
+      className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent)] text-sm font-medium text-[var(--text)] shadow transition hover:bg-[var(--accent-hover)]"
     >
       {icon === "cloud" ? <Cloud size={15} aria-hidden /> : icon === "refresh" ? <RefreshCw size={15} aria-hidden /> : null}
       {children}
@@ -99,7 +99,7 @@ function Ghost({ children, onClick, busy }: { children: React.ReactNode; onClick
       type="button"
       onClick={onClick}
       aria-disabled={busy ? "true" : undefined}
-      className={`flex flex-1 items-center justify-center gap-2 rounded-full border border-[#26222033] py-2.5 text-sm font-medium text-[var(--text)] transition hover:bg-[#26222008] ${busy ? "cursor-default opacity-60" : ""}`}
+      className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-[#26222033] text-sm font-medium text-[#4a453f] transition hover:bg-[#26222008] ${busy ? "cursor-default opacity-60" : ""}`}
     >
       {children}
     </button>
@@ -367,6 +367,8 @@ export function SyncCard() {
   const reason = reasonFor(status.error, t);
   const reconnect = Boolean(status.needsReconnect);
   const [emailLocal, emailDomain] = (status.account ?? "").split("@");
+  const fmtCopyDate = (iso: string) =>
+    new Date(iso).toLocaleString(uiLocale, { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <Field label={t("sync.title", "Google Drive sync")}>
@@ -480,34 +482,39 @@ export function SyncCard() {
                   {t("sync.recovery.empty", "No older copies found in Google Drive.")}
                 </p>
               ) : null}
-              {copies?.map((copy) => (
-                <div
-                  key={copy.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-white/60 px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    {copy.createdAt ? (
-                      <p className="text-sm font-semibold text-[var(--text)]">
-                        {new Date(copy.createdAt).toLocaleString(uiLocale)}
-                      </p>
-                    ) : null}
-                    {copy.summary ? (
-                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                        {copyContents(copy.summary, t)}
-                      </p>
-                    ) : null}
-                  </div>
-                  <button
-                    type="button"
-                    disabled={copiesBusy}
-                    onClick={() => void handleRestore(copy)}
-                    aria-label={copy.createdAt ? `${t("sync.recovery.restore", "Restore")} ${new Date(copy.createdAt).toLocaleString(uiLocale)}` : t("sync.recovery.restore", "Restore")}
-                    className="shrink-0 rounded-full border border-[#26222033] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition hover:bg-[#26222008] disabled:opacity-50"
-                  >
-                    {t("sync.recovery.restore", "Restore")}
-                  </button>
+              {copies && copies.length > 0 ? (
+                <div className="divide-y divide-[var(--border)] rounded-lg bg-white/40">
+                  {copies.map((copy) => (
+                    <div key={copy.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                      <div className="min-w-0">
+                        {copy.createdAt ? (
+                          <p className="text-sm font-semibold text-[var(--text)]">{fmtCopyDate(copy.createdAt)}</p>
+                        ) : null}
+                        {copy.summary ? (
+                          copyContents(copy.summary, t) ? (
+                            <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                              {copyContents(copy.summary, t)}
+                            </p>
+                          ) : null
+                        ) : (
+                          <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                            {t("sync.recovery.unreadable", "Could not read what is inside.")}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={copiesBusy}
+                        onClick={() => void handleRestore(copy)}
+                        aria-label={copy.createdAt ? `${t("sync.recovery.restore", "Restore")} ${fmtCopyDate(copy.createdAt)}` : t("sync.recovery.restore", "Restore")}
+                        className="flex h-8 shrink-0 items-center justify-center rounded-full border border-[#26222033] px-3 text-xs font-medium text-[var(--text)] transition hover:bg-[#26222008] disabled:opacity-50"
+                      >
+                        {t("sync.recovery.restore", "Restore")}
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              ) : null}
               {copiesError ? <p className="text-xs leading-relaxed text-[#B5432E]">{copiesError}</p> : null}
             </div>
           ) : null}

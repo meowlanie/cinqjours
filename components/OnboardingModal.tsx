@@ -34,15 +34,16 @@ function LangSelect({
   t: TFn;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex gap-2">
       {options.map((o) => (
         <button
           key={o}
           onClick={() => onChange(o)}
-          className={`rounded-lg border px-3 py-1.5 text-sm transition ${
+          aria-current={value === o ? "true" : undefined}
+          className={`flex h-9 flex-1 items-center justify-center rounded-full border text-sm font-medium leading-none transition ${
             value === o
-              ? "border-[#B08D57] bg-[#B08D5733] text-[var(--text)]"
-              : "border-[var(--border-strong)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+              ? "border-[#B08D57] bg-[#B08D5726] text-[var(--text)]"
+              : "border-[var(--border-strong)] text-[var(--text-muted)] hover:border-[#B08D5788] hover:text-[var(--text)]"
           }`}
         >
           {t(`lang.${o}`, o)}
@@ -82,15 +83,16 @@ export function OnboardingModal() {
             <LangSelect value={trans} onChange={setTrans} options={TRANSLATION_LANGUAGES} t={tp} />
           </Field>
           <Field label={tp("onboarding.level", "Niveau")}>
-            <div className="flex gap-2">
+            <div className="flex h-9 items-stretch gap-0.5 rounded-full border border-[var(--border-strong)] px-1">
               {LEVELS.map((lv) => (
                 <button
                   key={lv}
                   onClick={() => setLevel(lv)}
-                  className={`flex-1 rounded-lg border px-2 py-2 text-sm transition ${
+                  aria-current={level === lv ? "true" : undefined}
+                  className={`flex flex-1 items-center justify-center rounded-full px-1 text-sm font-medium leading-none transition ${
                     level === lv
-                      ? "border-[#B08D57] bg-[#B08D5733] text-[var(--text)]"
-                      : "border-[var(--border-strong)] text-[var(--text-muted)] hover:border-[var(--border-strong)]"
+                      ? "font-semibold text-[var(--text)] underline decoration-[#B08D57] decoration-2 underline-offset-[3px]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text)]"
                   }`}
                 >
                   {tp(`level.${lv}`, lv)}
