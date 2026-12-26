@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Mic, Square, Volume2, VolumeX, ChevronDown, ChevronUp, ChevronLeft, PenLine, Play, Loader2, NotebookPen, MessagesSquare, FileWarning, RotateCcw } from "lucide-react";
+import { Mic, Square, Volume2, VolumeX, ChevronDown, ChevronUp, ChevronLeft, PenLine, Loader2, NotebookPen, MessagesSquare, FileWarning, RotateCcw, Send, X, Check } from "lucide-react";
 import { t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { writeLs } from "@/lib/storage";
-import { speakText, stopSpeech, speechAvailable } from "@/lib/speech";
+import { playProfessorVoice, stopSpeech } from "@/lib/speech";
 import { conversationStorageKey, type ChatMsg, type Segment } from "@/lib/conversation";
 
 const MAX_TURNS = 20;
@@ -133,9 +133,14 @@ export function ConversationPanel({
     [messages]
   );
 
+  // The latest mute choice, read at speech time — a reply that was already in
+  // flight must respect a toggle made while "The professor is replying…".
+  const mutedRef = useRef(false);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
+
   const say = (text: string) => {
-    if (muted || !speechAvailable()) return;
-    speakText(text, getLangCodes().targetLang);
+    if (mutedRef.current) return;
+    void playProfessorVoice(text, getLangCodes().targetLang, () => !mutedRef.current);
   };
 
   const requestTurn = async (history: PanelMsg[], latest: string, firstTurn: boolean): Promise<boolean> => {
@@ -431,7 +436,6 @@ export function ConversationPanel({
                       className={`flex w-full items-center gap-2 rounded-2xl rounded-tl-md border px-3 py-2 text-left transition ${transcriptVisible(m.id) ? "border-[#B08D5766] bg-[var(--surface)]" : "border-[var(--accent-border)] bg-[var(--accent-soft)] hover:opacity-90"}`}
                       aria-expanded={transcriptVisible(m.id)}
                     >
-                      <Volume2 size={14} className="shrink-0 text-[var(--accent-text)]" />
                       <span className="flex items-center gap-[2px]" aria-hidden>
                         {[3, 6, 9, 6, 4].map((h, i) => <span key={i} className="w-[3px] rounded-full bg-[var(--accent-text)]" style={{ height: h, opacity: 0.7 }} />)}
                       </span>
@@ -443,11 +447,9 @@ export function ConversationPanel({
                     {transcriptVisible(m.id) && (
                       <div onMouseUp={onTranscriptMouseUp} className="mt-1.5 rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
                         {renderTokens(m.text)}
-                        {speechAvailable() && (
-                          <button onClick={() => say(m.text)} className="mt-1 flex items-center gap-1 text-[10px] text-[var(--text-muted)] transition hover:text-[var(--text)]">
-                            <Volume2 size={11} /> {t("v333", "Play again")}
-                          </button>
-                        )}
+                        <button onClick={() => say(m.text)} className="mt-1 flex items-center gap-1 text-[10px] text-[var(--text-muted)] transition hover:text-[var(--text)]">
+                          <Volume2 size={11} /> {t("v333", "Play again")}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -473,24 +475,20 @@ export function ConversationPanel({
                 </p>
               ) : draft !== null && !editing ? (
                 <div className="space-y-2">
-                  <p className="cj-mono text-[10px] uppercase tracking-wider text-[#B08D57]">{t("v316", "Transcript")}</p>
-                  <div className="max-h-24 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)] cj-scrollbar">
-                    {draft}
-                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => void sendText(draft)}
                       disabled={!draft.trim() || sending}
                       className="flex items-center gap-1.5 rounded-full bg-[var(--background)] px-4 py-2 text-sm font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)] disabled:opacity-40"
                     >
-                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {t("v336", "Send directly")}
+                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} {t("v336", "Send directly")}
                     </button>
                     <button
                       onClick={() => setEditing(true)}
                       disabled={sending}
                       className="flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent-text)] transition hover:opacity-80 disabled:opacity-40"
                     >
-                      <PenLine size={13} /> {t("v337", "Edit transcript first")}
+                      <PenLine size={13} /> {t("v337", "Review transcript first")}
                     </button>
                     <button
                       onClick={() => setDraft(null)}
@@ -519,7 +517,7 @@ export function ConversationPanel({
                       disabled={!draft.trim() || sending}
                       className="flex items-center gap-1.5 rounded-full bg-[var(--background)] px-4 py-2 text-sm font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)] disabled:opacity-40"
                     >
-                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {t("v318", "Use this transcript")}
+                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} {t("v318", "Use this transcript")}
                     </button>
                     <button
                       onClick={() => setEditing(false)}
@@ -544,11 +542,13 @@ export function ConversationPanel({
                     onClick={() => void sendText(typeText)}
                     disabled={!typeText.trim() || sending}
                     className="flex items-center gap-1 rounded-full border border-[#5C7A5A44] bg-[#5C7A5A14] px-3 py-2 text-xs font-medium text-[#4a6b49] transition enabled:hover:bg-[#5C7A5A28] disabled:opacity-40"
+                    title={t("v354", "Send")}
+                    aria-label={t("v354", "Send")}
                   >
-                    <Play size={13} /> {t("v354", "Send")}
+                    {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                   </button>
-                  <button onClick={() => { setTyping(false); setTypeText(""); }} className="text-[var(--text-muted)] transition hover:text-[var(--text)]" aria-label={t("v320", "Back")}>
-                    <Square size={14} />
+                  <button onClick={() => { setTyping(false); setTypeText(""); }} className="text-[var(--text-muted)] transition hover:text-[var(--text)]" aria-label={t("v320", "Back")} title={t("v320", "Back")}>
+                    <X size={15} />
                   </button>
                 </div>
               ) : (
@@ -569,16 +569,14 @@ export function ConversationPanel({
                   >
                     <PenLine size={15} />
                   </button>
-                  {speechAvailable() && (
-                    <button onClick={() => setMuted((m) => !m)} className="rounded-full p-2 text-[var(--text-muted)] transition hover:bg-[var(--fill-muted)] hover:text-[var(--text)]" aria-label={muted ? t("v342", "Unmute") : t("v343", "Mute")} title={muted ? t("v342", "Unmute") : t("v343", "Mute")}>
-                      {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                    </button>
-                  )}
+                  <button onClick={() => { if (!muted) stopSpeech(); setMuted((m) => !m); }} className="rounded-full p-2 text-[var(--text-muted)] transition hover:bg-[var(--fill-muted)] hover:text-[var(--text)]" aria-label={muted ? t("v342", "Unmute") : t("v343", "Mute")} title={muted ? t("v342", "Unmute") : t("v343", "Mute")}>
+                    {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                  </button>
                 </div>
               )}
               {!recording && !transcribing && draft === null && !typing && (
                 <p className="mt-1.5 text-center text-[10px] text-[var(--text-muted)]">
-                  {t("v344", "Tap the bubble to play a voice message; click a word to see its meaning.")}
+                  {t("v344", "Press \"End conversation\" to generate your corrections report.")}
                 </p>
               )}
             </div>
@@ -656,9 +654,10 @@ export function ConversationPanel({
               <p className="mt-1 text-[13px] leading-snug text-[var(--text)]">{popup.def}</p>
               <button
                 onClick={popupAddRemove}
+                title={popup.saved ? t("v355", "Tap to remove") : undefined}
                 className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${popup.saved ? "border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "bg-[var(--background)] text-[var(--primary-text)] hover:bg-[var(--background-hover)]"}`}
               >
-                {popup.saved ? <><Check size={12} /> {t("v352", "In the notebook — tap to remove")}</> : <>+ {t("v353", "Add to notebook")}</>}
+                {popup.saved ? <><Check size={12} strokeWidth={3} /> {t("v352", "Added to notebook")}</> : <>+ {t("v353", "Add to notebook")}</>}
               </button>
             </>
           )}
@@ -686,10 +685,6 @@ export function ConversationPanel({
       )}
     </aside>
   );
-}
-
-function Check(props: { size?: number }) {
-  return <svg width={props.size ?? 12} height={props.size ?? 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>;
 }
 
 function stripPunctLower(token: string): string {

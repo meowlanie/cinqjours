@@ -11,6 +11,7 @@ const COST = {
   topic: 3,
   "correct-system": 2,
   dictionary: 1,
+  tts: 2,
   potoken: 1,
   translate: 1,
 } as const;
