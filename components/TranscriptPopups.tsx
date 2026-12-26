@@ -76,6 +76,12 @@ export function getSavedSentenceIndices(lineText: string, savedSentences: string
   return indices;
 }
 
+/** Global rule for every carnet capture button (meowlanie 2026-12-26): plus + gold when
+ * unset → tick + accent shade once saved, pressing again cancels. Both shades live here
+ * so no capture button anywhere can drift from the other. */
+export const CARNET_BTN_UNSAVED = "border-[#B08D5744] bg-[#B08D5714] text-[#7a5f30] transition hover:bg-[#B08D5728]";
+export const CARNET_BTN_SAVED = "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]";
+
 /** The shared token-highlight ladder: saved word > noted word > saved sentence > noted sentence. */
 export function decorationClass(f: { isSavedWord: boolean; hasNote: unknown; inSavedSentence: boolean; inNotedSentence: boolean }): string {
   if (f.isSavedWord) return "bg-[#B08D5755]";
@@ -388,7 +394,8 @@ export function useTranscriptPopups({
             onClick={savedSentences.includes(sentencePopup.text.toLowerCase())
               ? () => removeVocabByWord(sentencePopup.text.toLowerCase())
               : saveSentenceToCarnet}
-            className="mt-3 flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] hover:bg-[#B08D5728]"
+            title={savedSentences.includes(sentencePopup.text.toLowerCase()) ? t("v106", "Supprimer") : undefined}
+            className={`mt-3 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${savedSentences.includes(sentencePopup.text.toLowerCase()) ? CARNET_BTN_SAVED : CARNET_BTN_UNSAVED}`}
           >
             {savedSentences.includes(sentencePopup.text.toLowerCase()) ? (
               <><Check size={13} />  {t("v48", "Ajouté au carnet")}</>
@@ -473,7 +480,8 @@ export function useTranscriptPopups({
               ? () => removeVocabByWord(stripPunct(popup.base || popup.word))
               : savePopupWord}
             disabled={popupLoading && !savedWords.has(stripPunct(popup.base || popup.word))}
-            className="mt-3 flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] hover:bg-[#B08D5728] disabled:opacity-50"
+            title={savedWords.has(stripPunct(popup.base || popup.word)) ? t("v106", "Supprimer") : undefined}
+            className={`mt-3 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-50 ${savedWords.has(stripPunct(popup.base || popup.word)) ? CARNET_BTN_SAVED : CARNET_BTN_UNSAVED}`}
           >
             {savedWords.has(stripPunct(popup.base || popup.word)) ? (
               <><Check size={13} />  {t("v48", "Ajouté au carnet")}</>

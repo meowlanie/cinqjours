@@ -17,7 +17,7 @@ import {
 import { useSettings, t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { type Level } from "@/lib/languages";
 import { localeOf, typeLabels, isStyleSuggestion } from "@/lib/languages";
-import { useTranscriptPopups, stripPunct, getSavedSentenceIndices, decorationClass } from "@/components/TranscriptPopups";
+import { useTranscriptPopups, stripPunct, getSavedSentenceIndices, decorationClass, CARNET_BTN_SAVED, CARNET_BTN_UNSAVED } from "@/components/TranscriptPopups";
 import { dictProviderForTarget } from "@/lib/dictProviders";
 import { takeExtensionHandoff, type ExtensionMessage } from "@/lib/extensionHandoff";
 import { pinyin } from "pinyin-pro";
@@ -512,7 +512,7 @@ function CorrectedCopy({ result, onAddToCarnet, compact, hideNotes, savedCorrect
                 return isSaved ? (
                   <button
                     onClick={() => removeVocabByWord?.(textToCheck)}
-                    className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]"
+                    className={`mt-0.5 flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_SAVED}`}
                     title={t("v106", "Supprimer")}
                   >
                     <Check size={11} />  {t("v19", "Carnet")}
@@ -520,7 +520,7 @@ function CorrectedCopy({ result, onAddToCarnet, compact, hideNotes, savedCorrect
                 ) : (
                   <button
                     onClick={() => onAddToCarnet(s)}
-                    className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-2 py-0.5 text-[11px] font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
+                    className={`mt-0.5 flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_UNSAVED}`}
                     title={t("v18", "Ajouter au carnet")}
                   >
                     <Plus size={11} />  {t("v19", "Carnet")}
@@ -541,7 +541,7 @@ function CorrectedCopy({ result, onAddToCarnet, compact, hideNotes, savedCorrect
                 return isSaved ? (
                   <button
                     onClick={() => removeVocabByWord?.(textToCheck)}
-                    className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]"
+                    className={`mt-0.5 flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_SAVED}`}
                     title={t("v106", "Supprimer")}
                   >
                     <Check size={11} />  {t("v19", "Carnet")}
@@ -549,7 +549,7 @@ function CorrectedCopy({ result, onAddToCarnet, compact, hideNotes, savedCorrect
                 ) : (
                   <button
                     onClick={() => onAddToCarnet(s)}
-                    className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-2 py-0.5 text-[11px] font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
+                    className={`mt-0.5 flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_UNSAVED}`}
                     title={t("v18", "Ajouter au carnet")}
                   >
                     <Plus size={11} />  {t("v19", "Carnet")}
@@ -2086,7 +2086,7 @@ function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCo
                               return isSaved ? (
                                <button
                                  onClick={() => { removeVocabByWord?.(answerText); setToast(t("v106", "Supprimer")); }}
-                                 className="flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)] hover:bg-[var(--accent-soft)]"
+                                 className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_SAVED}`}
                                  title={t("v106", "Supprimer")}
                                >
                                  <Check size={11} />  {t("v19", "Carnet")}
@@ -2094,7 +2094,7 @@ function DayThree({ vocab, sourceText, addVocab, currentSourceId, level, savedCo
                              ) : (
                                <button
                                  onClick={() => { addVocab({ word: q.answer, def: q.explain, context: q.q, type: "correction" }); setToast(t("v48", "Ajouté au carnet")); }}
-                                 className="flex items-center gap-1 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-2 py-0.5 text-[11px] font-medium text-[#7a5f30] hover:bg-[#B08D5728]"
+                                 className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_UNSAVED}`}
                                  title={t("v18", "Ajouter au carnet")}
                                >
                                 <Plus size={11} />  {t("v19", "Carnet")}

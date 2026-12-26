@@ -6,7 +6,7 @@ import { t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { writeLs } from "@/lib/storage";
 import { playProfessorVoice, stopSpeech } from "@/lib/speech";
 import { conversationStorageKey, type ChatMsg, type Segment } from "@/lib/conversation";
-import { useTranscriptPopups, stripPunct, getSavedSentenceIndices, decorationClass } from "@/components/TranscriptPopups";
+import { useTranscriptPopups, stripPunct, getSavedSentenceIndices, decorationClass, CARNET_BTN_SAVED, CARNET_BTN_UNSAVED } from "@/components/TranscriptPopups";
 import { isStyleSuggestion } from "@/lib/languages";
 
 const MAX_TURNS = 20;
@@ -337,7 +337,7 @@ export function ConversationPanel({
     return isSaved ? (
       <button
         onClick={() => removeVocabByWord(textToCheck)}
-        className="mt-1.5 flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]"
+        className={`mt-1.5 flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_SAVED}`}
         title={t("v106", "Supprimer")}
       >
         <Check size={11} />  {t("v19", "Carnet")}
@@ -345,7 +345,7 @@ export function ConversationPanel({
     ) : (
       <button
         onClick={() => addCorrectionToCarnet(s)}
-        className="mt-1.5 flex items-center gap-1 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-2 py-0.5 text-[11px] font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
+        className={`mt-1.5 flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${CARNET_BTN_UNSAVED}`}
         title={t("v18", "Ajouter au carnet")}
       >
         <Plus size={11} />  {t("v19", "Carnet")}
