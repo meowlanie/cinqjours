@@ -25,6 +25,7 @@ import { pinyin } from "pinyin-pro";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ExtensionModal } from "@/components/ExtensionModal";
+import { ConversationPanel } from "@/components/ConversationPanel";
 import { Logo } from "@/components/Logo";
 
 /* ---------------------------------------------------------------
@@ -918,6 +919,7 @@ const DAY_STATE_KEY_PREFIXES = [
   "cj-topic-writing-",
   "cj-topic-speaking-",
   "cj-journal-prompt-",
+  "cj-conversation-day5-",
 ];
 
 function removeResourceDayState(sourceId: string) {
@@ -5302,7 +5304,22 @@ export function CinqJoursApp(props: {
           })()}
           {view === 2 && <DayTwo transcript={transcript} videoId={videoId} isTextSource={sourceType === "text"} />}
           {view === 3 && <DayThree key={`jour3-${resourceSegment(videoId)}`} vocab={vocab} sourceText={sourceText} addVocab={addVocab} currentSourceId={videoId} level={level} savedCorrections={savedCorrections} removeVocabByWord={removeVocabByWord} />}
-          {view === 5 && <DayFive key={`jour5-${resourceSegment(videoId)}`} sourceText={sourceText} sourceTitle={videoTitle} addVocab={addVocab} level={level} savedCorrections={savedCorrections} removeVocabByWord={removeVocabByWord} sourceId={videoId} />}
+          {view === 5 && (
+            <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+              <div className="min-w-0 flex-1">
+                <DayFive key={`jour5-${resourceSegment(videoId)}`} sourceText={sourceText} sourceTitle={videoTitle} addVocab={addVocab} level={level} savedCorrections={savedCorrections} removeVocabByWord={removeVocabByWord} sourceId={videoId} />
+              </div>
+              <ConversationPanel
+                key={`conv5-${resourceSegment(videoId)}`}
+                sourceText={sourceText}
+                sourceId={videoId}
+                level={level}
+                addVocab={addVocab}
+                savedWords={savedWords}
+                removeVocabByWord={removeVocabByWord}
+              />
+            </div>
+          )}
           {view === "carnet" && <CarnetView vocab={vocab} targetLang={getLangCodes().targetLang} notes={notes} setNote={setNote} removeVocab={removeVocab} frdic={{ connected: frdicConnected, mode: frdicMode, busy: frdicBusy, enabled: !!activeDict, name: activeDict?.name ?? "", authUrl: activeDict?.authUrl ?? "", onConnect: frdicConnect, onSave: frdicSave, onDisconnect: frdicDisconnect, onSync: frdicSync }} />}
           </div>
 

@@ -5,6 +5,7 @@ const COST = {
   "correct-audio": 10,
   exercises: 6,
   correct: 5,
+  conversation: 5,
   evaluate: 4,
   transcribe: 3,
   topic: 3,
