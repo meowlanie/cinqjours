@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Mic, Square, Volume2, VolumeX, ChevronDown, ChevronUp, ChevronLeft, PenLine, Play, Loader2, NotebookPen, MessagesSquare, FileWarning, RotateCcw } from "lucide-react";
+import { Mic, Square, Pause, Play, Plus, Check, Volume2, VolumeX, ChevronDown, ChevronUp, ChevronLeft, PenLine, Loader2, MessagesSquare, RotateCcw, Send, X } from "lucide-react";
 import { t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { writeLs } from "@/lib/storage";
-import { speakText, stopSpeech, speechAvailable } from "@/lib/speech";
+import { playProfessorVoice, stopSpeech } from "@/lib/speech";
 import { conversationStorageKey, type ChatMsg, type Segment } from "@/lib/conversation";
+import { useTranscriptPopups, stripPunct, getSavedSentenceIndices, decorationClass } from "@/components/TranscriptPopups";
+import { isStyleSuggestion } from "@/lib/languages";
 
 const MAX_TURNS = 20;
 
@@ -18,27 +20,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function cleanToken(token: string): string {
-  return token
-    .replace(/^(d|l|n|m|t|s|j|c|qu)['’]/i, "")
-    .replace(/^[.,!?;:«»"'’()…]+/, "")
-    .replace(/[.,!?;:«»"'’()…]+$/, "");
-}
-
 type PanelMsg = ChatMsg & { id: number };
-
-interface WordPopup {
-  word: string;
-  context: string;
-  x: number;
-  y: number;
-  loading: boolean;
-  def?: string;
-  translation?: string;
-  base?: string;
-  pos?: string;
-  saved: boolean;
-}
 
 export function ConversationPanel({
   sourceText,
@@ -46,6 +28,10 @@ export function ConversationPanel({
   level,
   addVocab,
   savedWords,
+  savedSentences,
+  savedCorrections,
+  notes,
+  setNote,
   removeVocabByWord,
 }: {
   sourceText: string;
@@ -53,27 +39,32 @@ export function ConversationPanel({
   level: string;
   addVocab: (e: { word: string; def: string; context?: string; translation?: string; sourceId?: string; surface?: string; type?: "vocab" | "phrase" | "correction" }) => void;
   savedWords: Set<string>;
+  savedSentences: string[];
+  savedCorrections: Set<string>;
+  notes: Record<string, string>;
+  setNote: (word: string, note: string) => void;
   removeVocabByWord: (word: string) => void;
 }) {
   const storageKey = conversationStorageKey(sourceId || "none");
 
-  const [messages, setMessages] = useState<PanelMsg[]>(() => {
-    if (typeof window === "undefined") return [];
+  const initial = useMemo(() => {
+    if (typeof window === "undefined") return { messages: [] as PanelMsg[], ended: false };
     try {
       const raw = window.localStorage.getItem(storageKey);
       const parsed = raw ? JSON.parse(raw) : null;
-      return Array.isArray(parsed?.messages) ? parsed.messages : [];
-    } catch { return []; }
-  });
-  const [started, setStarted] = useState(messages.length > 0);
+      const messages = Array.isArray(parsed?.messages) ? parsed.messages : [];
+      // The corrections report outlives tab switches (meowlanie 2026-12-27):
+      // it stays until « Reparler », so its flag is stored with the messages.
+      return { messages, ended: parsed?.ended === true && messages.length > 0 };
+    } catch { return { messages: [] as PanelMsg[], ended: false }; }
+  }, [storageKey]);
+
+  const [messages, setMessages] = useState<PanelMsg[]>(initial.messages);
+  const [started, setStarted] = useState(initial.messages.length > 0);
   const [aiThinking, setAiThinking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
-  const [ended, setEnded] = useState(false);
-  const [showReport, setShowReport] = useState(false);
-  const [popup, setPopup] = useState<WordPopup | null>(null);
-  const [sentencePopup, setSentencePopup] = useState<{ text: string; x: number; y: number; busy: boolean } | null>(null);
-  const sentenceRef = useRef<HTMLDivElement | null>(null);
+  const [ended, setEnded] = useState(initial.ended);
   const [toast, setToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
@@ -89,7 +80,6 @@ export function ConversationPanel({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const popupRef = useRef<HTMLDivElement | null>(null);
   const idSeq = useRef(0);
   // Unique, sortable ids — created in event handlers, never during render.
   const nextId = () => {
@@ -99,11 +89,24 @@ export function ConversationPanel({
 
   useEffect(() => {
     if (started && messages.length > 0) {
-      try { writeLs(storageKey, JSON.stringify({ messages })); } catch { /* ignore */ }
+      try { writeLs(storageKey, JSON.stringify({ messages, ended })); } catch { /* ignore */ }
     }
-  }, [messages, storageKey, started]);
+  }, [messages, storageKey, started, ended]);
 
-  useEffect(() => () => { stopSpeech(); }, []);
+  /* ---- recording — same gestures as the day-1 recorder: tap to pause and
+     resume, hold 2 s to finish. Refs declared up front so the unmount effect
+     below can reach them. ---- */
+  const [paused, setPaused] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [holding, setHolding] = useState(false);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => () => {
+    stopSpeech();
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -115,27 +118,34 @@ export function ConversationPanel({
     return () => clearTimeout(id);
   }, [toast, errorToast]);
 
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (popupRef.current && !popupRef.current.contains(e.target as Node)) setPopup(null);
-      if (sentenceRef.current && !sentenceRef.current.contains(e.target as Node)) setSentencePopup(null);
-    };
-    if (popup || sentencePopup) document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [popup, sentencePopup]);
+  // Same transcript interaction as the Day 1 source: dictionary, phrase
+  // translation, note, carnet — including the same solid card.
+  const { onWordClick, handleMouseUp, popups } = useTranscriptPopups({
+    notes, setNote, addVocab, savedWords, savedSentences, removeVocabByWord,
+    sourceId, notify: setToast,
+    fullText: () => messages.filter((m) => m.role === "ai").map((m) => m.text).join(" "),
+    cardZClass: "z-40",
+  });
 
+  // Day 1's report split, kept verbatim: real corrections, plus style
+  // suggestions for turns that were correct but awkward.
   const corrections = useMemo(
     () => messages.flatMap((m) => (m.role === "user" && Array.isArray(m.segments) ? m.segments.filter((s) => s.flagged && s.correction && s.correction !== s.text) : [])),
     [messages]
   );
-  const suggestionsCount = useMemo(
-    () => messages.reduce((n, m) => n + (m.role === "user" && Array.isArray(m.segments) ? m.segments.filter((s) => s.suggestion && s.suggestion !== s.text).length : 0), 0),
+  const suggestions = useMemo(
+    () => messages.flatMap((m) => (m.role === "user" && Array.isArray(m.segments) ? m.segments.filter(isStyleSuggestion) : [])),
     [messages]
   );
 
+  // The latest mute choice, read at speech time — a reply that was already in
+  // flight must respect a toggle made while "The professor is replying…".
+  const mutedRef = useRef(false);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
+
   const say = (text: string) => {
-    if (muted || !speechAvailable()) return;
-    speakText(text, getLangCodes().targetLang);
+    if (mutedRef.current) return;
+    void playProfessorVoice(text, getLangCodes().targetLang, () => !mutedRef.current);
   };
 
   const requestTurn = async (history: PanelMsg[], latest: string, firstTurn: boolean): Promise<boolean> => {
@@ -188,7 +198,6 @@ export function ConversationPanel({
     if (!sourceText.trim()) return;
     setStarted(true);
     setEnded(false);
-    setShowReport(false);
     const ok = await requestTurn([], "", true);
     if (!ok) setStarted(false);
   };
@@ -198,13 +207,20 @@ export function ConversationPanel({
     setMessages([]);
     setRevealed(new Set());
     setEnded(false);
-    setShowReport(false);
     setDraft(null);
     try { window.localStorage.removeItem(storageKey); } catch { /* ignore */ }
     void requestTurn([], "", true);
   };
 
-  /* ---- recording ---- */
+  /* ---- recording — same gestures as the day-1 recorder: tap to pause and
+     resume, hold 2 s to finish ---- */
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current) { clearTimeout(holdTimerRef.current); holdTimerRef.current = null; }
+  };
+  const clearTickTimer = () => {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+  };
+
   const beginRecording = async () => {
     setErrorToast(null);
     try {
@@ -213,6 +229,8 @@ export function ConversationPanel({
       chunksRef.current = [];
       mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       mr.onstop = async () => {
+        clearTickTimer();
+        clearHoldTimer();
         stream.getTracks().forEach((tr) => tr.stop());
         const blob = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
         setTranscribing(true);
@@ -232,11 +250,18 @@ export function ConversationPanel({
         } finally {
           setTranscribing(false);
           setRecording(false);
+          setPaused(false);
+          setSeconds(0);
+          setHolding(false);
         }
       };
       mr.start();
       recorderRef.current = mr;
       setRecording(true);
+      setPaused(false);
+      setSeconds(0);
+      clearTickTimer();
+      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
       setDraft(null);
     } catch {
       setErrorToast(t("v10", "Le micro n'est pas accessible dans cet aperçu (permissions bloquées).\n        Dans un navigateur classique (Chrome/Firefox), ce bouton enregistre votre voix et permet une réécoute immédiate."));
@@ -244,7 +269,45 @@ export function ConversationPanel({
   };
 
   const stopRecording = () => {
+    clearTickTimer();
+    clearHoldTimer();
     recorderRef.current?.stop();
+  };
+
+  const togglePause = () => {
+    const mr = recorderRef.current;
+    if (!mr) return;
+    if (mr.state === "recording") {
+      mr.pause();
+      setPaused(true);
+      clearTickTimer();
+    } else if (mr.state === "paused") {
+      mr.resume();
+      setPaused(false);
+      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+    }
+  };
+
+  const onRecordPointerDown = () => {
+    setHolding(true);
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      stopRecording();
+    }, 2000);
+  };
+
+  const onRecordPointerUp = () => {
+    setHolding(false);
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+      togglePause();
+    }
+  };
+
+  const cancelRecordHold = () => {
+    setHolding(false);
+    clearHoldTimer();
   };
 
   const sendText = async (text: string) => {
@@ -261,95 +324,33 @@ export function ConversationPanel({
     setSending(false);
   };
 
-  /* ---- notebook capture from AI transcript ---- */
-  const lookupWord = async (e: React.MouseEvent, token: string, context: string) => {
-    const clean = cleanToken(token);
-    if (!clean) return;
-    const rect = (e.target as HTMLElement).getBoundingClientRect();
-    const popupW = 264;
-    const vw = document.documentElement.clientWidth;
-    const x = Math.max(8, Math.min(rect.left - 40, vw - popupW - 16));
-    let y = rect.bottom + 8;
-    if (y + 220 > window.innerHeight) y = Math.max(8, rect.top - 220);
-    const saved = savedWords.has(stripPunctLower(clean));
-    setPopup({ word: clean, context, x, y, loading: true, saved, translation: undefined, def: undefined, base: clean });
-    const target = getLangCodes().targetLang;
-    try {
-      const res = await fetch("/api/dictionary", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word: clean, sentence: context, target, translation: getLangCodes().translationLang, ui: getUiLocale() }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setPopup((p) => (p && p.word === clean ? { ...p, loading: false, def: data.def, translation: data.translation, base: data.base || clean, pos: data.pos } : p));
-      } else {
-        setPopup((p) => (p && p.word === clean ? { ...p, loading: false, def: t("v0", "Explication indisponible — réessayez.") } : p));
-      }
-    } catch {
-      setPopup((p) => (p && p.word === clean ? { ...p, loading: false, def: t("v0", "Explication indisponible — réessayez.") } : p));
-    }
-  };
-
-  const popupAddRemove = () => {
-    if (!popup) return;
-    const word = stripPunctLower(popup.base || popup.word);
-    if (popup.saved) {
-      removeVocabByWord(word);
-      setPopup({ ...popup, saved: false });
-      setToast(t("v106", "Supprimer"));
-      return;
-    }
-    addVocab({
-      word: stripPunctLower(popup.base || popup.word),
-      surface: popup.word,
-      def: popup.def || t("v0", "Explication indisponible — réessayez."),
-      translation: popup.translation || "",
-      context: popup.context,
-      sourceId: sourceId ?? undefined,
-      type: "vocab",
-    });
-    setPopup({ ...popup, saved: true });
-    setToast(`« ${popup.word} » ${t("v147", "ajouté au carnet")}`);
-  };
-
   const addCorrectionToCarnet = (s: Segment) => {
     addVocab({ word: s.correction || s.text, def: s.note?.comment || t("v56", "Correction enregistrée."), context: s.text, type: "correction" });
     setToast(t("v57", "Correction ajoutée au carnet"));
   };
 
-  const onTranscriptMouseUp = () => {
-    const sel = window.getSelection();
-    const text = sel && sel.toString().trim();
-    if (text && text.split(/\s+/).length > 1 && sel && sel.rangeCount > 0) {
-      const rect = sel.getRangeAt(0).getBoundingClientRect();
-      const vw = document.documentElement.clientWidth;
-      setPopup(null);
-      setSentencePopup({ text, x: Math.max(8, Math.min(rect.left + rect.width / 2 - 110, vw - 236)), y: Math.max(8, rect.top - 64), busy: false });
-    } else {
-      setSentencePopup(null);
-    }
-  };
-
-  const addSentenceToCarnet = async () => {
-    if (!sentencePopup || sentencePopup.busy) return;
-    setSentencePopup({ ...sentencePopup, busy: true });
-    const sentence = sentencePopup.text;
-    let translation = "";
-    try {
-      const res = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sentence, source: getLangCodes().targetLang, target: getLangCodes().translationLang }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && typeof data.translation === "string") translation = data.translation.trim();
-    } catch { /* saved without translation */ }
-    const context = [...messages].reverse().find((m) => m.role === "ai" && m.text.includes(sentence))?.text || sentence;
-    addVocab({ word: sentence, def: translation || t("v20", "Traduction indisponible — réessayez."), translation, context, sourceId: sourceId ?? undefined, type: "phrase" });
-    setToast(`« ${sentence.slice(0, 40)}${sentence.length > 40 ? "…" : ""} » ${t("v147", "ajouté au carnet")}`);
-    setSentencePopup(null);
-    window.getSelection()?.removeAllRanges();
+  // The day-1 carnet toggle, same markup and keys as CorrectedCopy's rows:
+  // saved → tick + accent shade, pressing again removes. One function, one look.
+  const CarnetButton = ({ s }: { s: Segment }) => {
+    const textToCheck = (s.correction || s.text).toLowerCase();
+    const isSaved = savedCorrections.has(textToCheck);
+    return isSaved ? (
+      <button
+        onClick={() => removeVocabByWord(textToCheck)}
+        className="mt-1.5 flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]"
+        title={t("v106", "Supprimer")}
+      >
+        <Check size={11} />  {t("v19", "Carnet")}
+      </button>
+    ) : (
+      <button
+        onClick={() => addCorrectionToCarnet(s)}
+        className="mt-1.5 flex items-center gap-1 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-2 py-0.5 text-[11px] font-medium text-[#7a5f30] transition hover:bg-[#B08D5728]"
+        title={t("v18", "Ajouter au carnet")}
+      >
+        <Plus size={11} />  {t("v19", "Carnet")}
+      </button>
+    );
   };
 
   const transcriptVisible = (id: number) => revealed.has(id);
@@ -362,23 +363,57 @@ export function ConversationPanel({
     });
   };
 
-  const renderTokens = (text: string) =>
-    text.split(/(\s+)/).map((tok, i) => {
-      if (/^\s+$/.test(tok)) return <span key={i}>{tok}</span>;
-      const isSaved = savedWords.has(stripPunctLower(cleanToken(tok)));
+  // Day 1's decoration ladder — saved word gold, noted word blue, saved or
+  // noted sentence soft wash — and the same word-click popover.
+  const notedSentences = useMemo(
+    () => Object.keys(notes).filter((k) => k.split(/\s+/).length > 1),
+    [notes]
+  );
+
+  const renderTokens = (text: string) => {
+    const savedIdx = getSavedSentenceIndices(text, savedSentences);
+    const notedIdx = getSavedSentenceIndices(text, notedSentences);
+    let wordPos = 0;
+    if (getLangCodes().targetLang === "zh") {
+      return Array.from(new Intl.Segmenter("zh", { granularity: "word" }).segment(text)).map(({ segment }, j) => {
+        const idx = wordPos++;
+        const cls = decorationClass({
+          isSavedWord: savedWords.has(stripPunct(segment)),
+          hasNote: notes[stripPunct(segment)],
+          inSavedSentence: savedIdx.has(idx),
+          inNotedSentence: notedIdx.has(idx),
+        });
+        return (
+          <span key={j} onClick={(e) => onWordClick(e, segment, text)} className={`cursor-pointer transition hover:bg-[#C1974B33] ${cls}`}>
+            {segment}
+          </span>
+        );
+      });
+    }
+    return text.split(/(\s+)/).map((token, j) => {
+      if (token.trim() === "") {
+        const inSavedRun = savedIdx.has(wordPos - 1) && savedIdx.has(wordPos);
+        const inNotedRun = notedIdx.has(wordPos - 1) && notedIdx.has(wordPos);
+        return (
+          <span key={j} className={inSavedRun ? "bg-[#B08D5733]" : inNotedRun ? "bg-[#4A90D933]" : ""}>
+            {token}
+          </span>
+        );
+      }
+      const idx = wordPos++;
+      const cls = decorationClass({
+        isSavedWord: savedWords.has(stripPunct(token)),
+        hasNote: notes[stripPunct(token)],
+        inSavedSentence: savedIdx.has(idx),
+        inNotedSentence: notedIdx.has(idx),
+      });
       return (
-        <span
-          key={i}
-          role="button"
-          tabIndex={0}
-          onClick={(e) => void lookupWord(e, tok, text)}
-          onKeyDown={(e) => { if (e.key === "Enter") void lookupWord(e as unknown as React.MouseEvent, tok, text); }}
-          className={`cursor-pointer rounded px-0.5 transition hover:bg-[#B08D5722] ${isSaved ? "text-[#7a5f30] underline decoration-dotted underline-offset-2" : ""}`}
-        >
-          {tok}
+        <span key={j} onClick={(e) => onWordClick(e, token, text)} className={`cursor-pointer transition hover:bg-[#C1974B33] ${cls}`}>
+          {token}
         </span>
       );
     });
+  };
 
   const empty = messages.length === 0;
 
@@ -391,7 +426,7 @@ export function ConversationPanel({
         </div>
         {started && !ended && !empty && (
           <button
-            onClick={() => { setEnded(true); setShowReport(false); stopSpeech(); }}
+            onClick={() => { setEnded(true); stopSpeech(); }}
             className="flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-text)] transition hover:opacity-80"
           >
             <Square size={11} /> {t("v327", "End conversation")}
@@ -431,7 +466,6 @@ export function ConversationPanel({
                       className={`flex w-full items-center gap-2 rounded-2xl rounded-tl-md border px-3 py-2 text-left transition ${transcriptVisible(m.id) ? "border-[#B08D5766] bg-[var(--surface)]" : "border-[var(--accent-border)] bg-[var(--accent-soft)] hover:opacity-90"}`}
                       aria-expanded={transcriptVisible(m.id)}
                     >
-                      <Volume2 size={14} className="shrink-0 text-[var(--accent-text)]" />
                       <span className="flex items-center gap-[2px]" aria-hidden>
                         {[3, 6, 9, 6, 4].map((h, i) => <span key={i} className="w-[3px] rounded-full bg-[var(--accent-text)]" style={{ height: h, opacity: 0.7 }} />)}
                       </span>
@@ -441,13 +475,11 @@ export function ConversationPanel({
                       {transcriptVisible(m.id) ? <ChevronUp size={13} className="ml-auto shrink-0 text-[var(--text-muted)]" /> : <ChevronDown size={13} className="ml-auto shrink-0 text-[var(--text-muted)]" />}
                     </button>
                     {transcriptVisible(m.id) && (
-                      <div onMouseUp={onTranscriptMouseUp} className="mt-1.5 rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
+                      <div onMouseUp={handleMouseUp} className="mt-1.5 rounded-2xl rounded-tl-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)]">
                         {renderTokens(m.text)}
-                        {speechAvailable() && (
-                          <button onClick={() => say(m.text)} className="mt-1 flex items-center gap-1 text-[10px] text-[var(--text-muted)] transition hover:text-[var(--text)]">
-                            <Volume2 size={11} /> {t("v333", "Play again")}
-                          </button>
-                        )}
+                        <button onClick={() => say(m.text)} className="mt-1 flex items-center gap-1 text-[10px] text-[var(--text-muted)] transition hover:text-[var(--text)]">
+                          <Volume2 size={11} /> {t("v333", "Play again")}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -468,29 +500,25 @@ export function ConversationPanel({
           {!ended && (
             <div className="border-t border-[var(--border)] px-4 py-3">
               {transcribing ? (
-                <p className="flex items-center justify-center gap-1.5 py-2 text-xs text-[var(--text-muted)]">
-                  <Loader2 size={13} className="animate-spin" /> {t("v335", "Transcribing…")}
+                <p className="flex items-center justify-center py-2 text-xs text-[var(--text-muted)]" aria-label={t("v335", "Transcribing…")} role="status">
+                  <Loader2 size={13} className="animate-spin" />
                 </p>
               ) : draft !== null && !editing ? (
                 <div className="space-y-2">
-                  <p className="cj-mono text-[10px] uppercase tracking-wider text-[#B08D57]">{t("v316", "Transcript")}</p>
-                  <div className="max-h-24 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed text-[var(--text)] cj-scrollbar">
-                    {draft}
-                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => void sendText(draft)}
                       disabled={!draft.trim() || sending}
                       className="flex items-center gap-1.5 rounded-full bg-[var(--background)] px-4 py-2 text-sm font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)] disabled:opacity-40"
                     >
-                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {t("v336", "Send directly")}
+                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} {t("v336", "Send directly")}
                     </button>
                     <button
                       onClick={() => setEditing(true)}
                       disabled={sending}
                       className="flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent-text)] transition hover:opacity-80 disabled:opacity-40"
                     >
-                      <PenLine size={13} /> {t("v337", "Edit transcript first")}
+                      <PenLine size={13} /> {t("v337", "Review transcript first")}
                     </button>
                     <button
                       onClick={() => setDraft(null)}
@@ -519,7 +547,7 @@ export function ConversationPanel({
                       disabled={!draft.trim() || sending}
                       className="flex items-center gap-1.5 rounded-full bg-[var(--background)] px-4 py-2 text-sm font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)] disabled:opacity-40"
                     >
-                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {t("v318", "Use this transcript")}
+                      {sending ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} {t("v318", "Use this transcript")}
                     </button>
                     <button
                       onClick={() => setEditing(false)}
@@ -544,24 +572,42 @@ export function ConversationPanel({
                     onClick={() => void sendText(typeText)}
                     disabled={!typeText.trim() || sending}
                     className="flex items-center gap-1 rounded-full border border-[#5C7A5A44] bg-[#5C7A5A14] px-3 py-2 text-xs font-medium text-[#4a6b49] transition enabled:hover:bg-[#5C7A5A28] disabled:opacity-40"
+                    title={t("v354", "Send")}
+                    aria-label={t("v354", "Send")}
                   >
-                    <Play size={13} /> {t("v354", "Send")}
+                    {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                   </button>
-                  <button onClick={() => { setTyping(false); setTypeText(""); }} className="text-[var(--text-muted)] transition hover:text-[var(--text)]" aria-label={t("v320", "Back")}>
-                    <Square size={14} />
+                  <button onClick={() => { setTyping(false); setTypeText(""); }} className="text-[var(--text-muted)] transition hover:text-[var(--text)]" aria-label={t("v320", "Back")} title={t("v320", "Back")}>
+                    <X size={15} />
                   </button>
                 </div>
               ) : (
                 <div className="flex items-center justify-center gap-2">
+                  {recording ? (
+                    <button
+                      onPointerDown={onRecordPointerDown}
+                      onPointerUp={onRecordPointerUp}
+                      onPointerLeave={cancelRecordHold}
+                      onPointerCancel={cancelRecordHold}
+                      className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition select-none touch-none ${
+                        !paused ? "bg-[#B5432E] text-white hover:bg-[#9c3a27]" : "bg-[var(--background)] text-[var(--primary-text)] hover:bg-[var(--background-hover)]"
+                      } ${holding ? "scale-95 opacity-80" : ""}`}
+                    >
+                      <span className={`h-2 w-2 rounded-full ${!paused ? "cj-rec-dot bg-[var(--primary-text)]" : "bg-[var(--background)]"}`} />
+                      {!paused ? <Pause size={14} /> : <Play size={14} />}
+                      {holding ? t("v205", "Finish…") : !paused ? t("v243", "Pause") : t("v206", "Resume")} · {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => void beginRecording()}
+                      disabled={aiThinking || sending}
+                      className="flex items-center gap-2 rounded-full bg-[var(--background)] px-5 py-2.5 text-sm font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)] disabled:opacity-40"
+                    >
+                      <Mic size={15} /> {t("v341", "Speak")}
+                    </button>
+                  )}
                   <button
-                    onClick={() => (recording ? stopRecording() : void beginRecording())}
-                    disabled={aiThinking || sending}
-                    className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-40 ${recording ? "bg-[#B5432E] text-white hover:bg-[#9c3a27]" : "bg-[var(--background)] text-[var(--primary-text)] hover:bg-[var(--background-hover)]"}`}
-                  >
-                    {recording ? <><span className="cj-rec-dot h-2 w-2 rounded-full bg-[var(--primary-text)]" /> <Square size={14} /> {t("v340", "Finish")}</> : <><Mic size={15} /> {t("v341", "Speak")}</>}
-                  </button>
-                  <button
-                    onClick={() => { setTyping(true); setRecording(false); if (recorderRef.current?.state === "recording") recorderRef.current.stop(); }}
+                    onClick={() => { setTyping(true); setRecording(false); setPaused(false); clearTickTimer(); clearHoldTimer(); if (recorderRef.current?.state === "recording" || recorderRef.current?.state === "paused") recorderRef.current.stop(); }}
                     disabled={aiThinking || sending}
                     className="rounded-full p-2 text-[var(--text-muted)] transition hover:bg-[var(--fill-muted)] hover:text-[var(--text)] disabled:opacity-40"
                     title={t("v339", "Write your reply…")}
@@ -569,114 +615,68 @@ export function ConversationPanel({
                   >
                     <PenLine size={15} />
                   </button>
-                  {speechAvailable() && (
-                    <button onClick={() => setMuted((m) => !m)} className="rounded-full p-2 text-[var(--text-muted)] transition hover:bg-[var(--fill-muted)] hover:text-[var(--text)]" aria-label={muted ? t("v342", "Unmute") : t("v343", "Mute")} title={muted ? t("v342", "Unmute") : t("v343", "Mute")}>
-                      {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                    </button>
-                  )}
+                  <button onClick={() => { if (!muted) stopSpeech(); setMuted((m) => !m); }} className="rounded-full p-2 text-[var(--text-muted)] transition hover:bg-[var(--fill-muted)] hover:text-[var(--text)]" aria-label={muted ? t("v342", "Unmute") : t("v343", "Mute")} title={muted ? t("v342", "Unmute") : t("v343", "Mute")}>
+                    {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                  </button>
                 </div>
               )}
-              {!recording && !transcribing && draft === null && !typing && (
+              {recording ? (
+                <p className="mt-1.5 text-center text-[10px] text-[var(--text-muted)]">{t("v11", "Tap briefly to pause · hold 2 s to finish")}</p>
+              ) : (!transcribing && draft === null && !typing && (
                 <p className="mt-1.5 text-center text-[10px] text-[var(--text-muted)]">
-                  {t("v344", "Tap the bubble to play a voice message; click a word to see its meaning.")}
+                  {t("v344", "Press \"End conversation\" to generate your corrections report.")}
                 </p>
-              )}
+              ))}
             </div>
           )}
 
           {ended && (
             <div className="border-t border-[var(--border)] px-4 py-3">
-              {!showReport ? (
-                <div className="flex flex-col items-center gap-2">
-                  <button
-                    onClick={() => setShowReport(true)}
-                    className="flex items-center gap-2 rounded-full bg-[var(--background)] px-5 py-2.5 text-sm font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)]"
-                  >
-                    <FileWarning size={15} /> {t("v345", "Generate the report")}
-                  </button>
-                  <button onClick={restart} className="flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]">
-                    <RotateCcw size={12} /> {t("v346", "Talk again")}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
+              <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="cj-mono text-[10px] uppercase tracking-wider text-[#B5432E]">{t("v347", "Conversation report")}</p>
                     <button onClick={restart} className="flex items-center gap-1 text-xs text-[var(--text-muted)] transition hover:text-[var(--text)]">
                       <RotateCcw size={12} /> {t("v346", "Talk again")}
                     </button>
                   </div>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {corrections.length === 0
-                      ? t("v348", "No corrections — well spoken!")
-                      : t("v349", "{n} corrections").replace("{n}", String(corrections.length))}
-                    {suggestionsCount > 0 && corrections.length > 0 ? ` · ${t("v350", "{n} style suggestions").replace("{n}", String(suggestionsCount))}` : ""}
-                  </p>
-                  {corrections.length > 0 && (
+                  {corrections.length === 0 && suggestions.length === 0 && (
+                    <p className="text-xs text-[var(--text-muted)]">{t("v348", "No corrections — well spoken!")}</p>
+                  )}
+                  {(corrections.length > 0 || suggestions.length > 0) && (
                     <ul className="max-h-[40vh] space-y-2 overflow-y-auto cj-scrollbar">
                       {corrections.map((s, i) => (
-                        <li key={i} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[13px]">
+                        <li key={`c-${i}`} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[13px]">
                           <p className="text-[var(--text-muted)] line-through decoration-[#B5432E] decoration-1">{s.text}</p>
                           <p className="mt-0.5 font-medium text-[#3f5a3d]">{s.correction}</p>
-                          {s.note && (
-                            <p className="mt-1 text-[11px] italic text-[#8a3626]">
-                              <span className="cj-mono mr-1 rounded border border-[#B5432E44] bg-[#B5432E0d] px-1 py-0.5 text-[9px] uppercase not-italic">{s.note.label}</span>
-                              {s.note.comment}
-                            </p>
+                          <p className="mt-1 text-[11px] italic text-[#8a3626]">
+                            <span className="cj-mono mr-1 rounded border border-[#B5432E44] bg-[#B5432E0d] px-1 py-0.5 text-[9px] uppercase not-italic">{s.note?.label || t("v220", "Correction")}</span>
+                            {s.note?.comment || t("v17", "Correction effectuée.")}
+                          </p>
+                          <CarnetButton s={s} />
+                        </li>
+                      ))}
+                      {suggestions.map((s, i) => (
+                        <li key={`s-${i}`} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[13px]">
+                          <p className="text-[var(--text-muted)]">"{s.text}"</p>
+                          <p className="mt-0.5 font-medium text-[#3f5a3d]">
+                            <span className="cj-mono mr-1 rounded border border-[#5C7A5A44] bg-[#5C7A5A0d] px-1 py-0.5 text-[9px] uppercase">{t("v222", "Style")}</span>
+                            {s.suggestion}
+                          </p>
+                          {s.note?.comment && (
+                            <p className="mt-1 text-[11px] italic text-[#3f5a3d]">{s.note.comment}</p>
                           )}
-                          <button onClick={() => addCorrectionToCarnet(s)} className="mt-1.5 flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-text)] transition hover:bg-[var(--accent-soft)]">
-                            + {t("v19", "Carnet")}
-                          </button>
+                          <CarnetButton s={s} />
                         </li>
                       ))}
                     </ul>
                   )}
                 </div>
-              )}
             </div>
           )}
         </>
       )}
 
-      {popup && (
-        <div
-          ref={popupRef}
-          className="cj-fade-in fixed z-40 w-[264px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-xl"
-          style={{ left: popup.x, top: popup.y }}
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="cj-display text-[15px] font-semibold text-[var(--text)]">{popup.word}</p>
-            {popup.pos && <span className="text-[10px] italic text-[var(--text-muted)]">{popup.pos}</span>}
-          </div>
-          {popup.loading ? (
-            <p className="mt-1 flex items-center gap-1 text-xs text-[var(--text-muted)]"><Loader2 size={11} className="animate-spin" /> {t("v351", "Looking it up…")}</p>
-          ) : (
-            <>
-              {popup.translation && <p className="mt-0.5 text-xs text-[#7a5f30]">{popup.translation}</p>}
-              <p className="mt-1 text-[13px] leading-snug text-[var(--text)]">{popup.def}</p>
-              <button
-                onClick={popupAddRemove}
-                className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${popup.saved ? "border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]" : "bg-[var(--background)] text-[var(--primary-text)] hover:bg-[var(--background-hover)]"}`}
-              >
-                {popup.saved ? <><Check size={12} /> {t("v352", "In the notebook — tap to remove")}</> : <>+ {t("v353", "Add to notebook")}</>}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {sentencePopup && (
-        <div ref={sentenceRef} className="cj-fade-in fixed z-40 w-[228px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-xl" style={{ left: sentencePopup.x, top: sentencePopup.y }}>
-          <p className="line-clamp-2 text-[12px] italic leading-snug text-[var(--text)]">« {sentencePopup.text} »</p>
-          <button
-            onClick={() => void addSentenceToCarnet()}
-            disabled={sentencePopup.busy}
-            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full bg-[var(--background)] px-3 py-1.5 text-xs font-medium text-[var(--primary-text)] transition hover:bg-[var(--background-hover)] disabled:opacity-50"
-          >
-            {sentencePopup.busy ? <Loader2 size={12} className="animate-spin" /> : <NotebookPen size={12} />} {t("v353", "Add to notebook")}
-          </button>
-        </div>
-      )}
+      {popups}
 
       {toast && (
         <div role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#5C7A5A] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">{toast}</div>
@@ -686,12 +686,4 @@ export function ConversationPanel({
       )}
     </aside>
   );
-}
-
-function Check(props: { size?: number }) {
-  return <svg width={props.size ?? 12} height={props.size ?? 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>;
-}
-
-function stripPunctLower(token: string): string {
-  return token.toLowerCase().replace(/^[.,!?;:«»"'’()…]+/, "").replace(/[.,!?;:«»"'’()…]+$/, "");
 }

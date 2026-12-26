@@ -79,7 +79,7 @@ For each sentence:
 - "flagged": true only if the sentence contains at least one objective error.
 - "note": if flagged=true, {"type":"<grammar/spelling/conjugation/agreement/syntax/vocabulary>", "label":"<short label>", "comment":"<concise explanation, in ${inLang(opts.translation)}>"}. Otherwise null.
 Use these category labels in ${inLang(opts.translation)}: grammar = "${labels.grammar}", spelling = "${labels.spelling}", conjugation = "${labels.conjugation}", agreement = "${labels.agreement}", syntax = "${labels.syntax}", vocabulary = "${labels.vocabulary}".
-Also add "suggestion" (a more natural spoken reformulation) when the sentence is correct but awkward, or null.`;
+Add "suggestion" (a more natural spoken reformulation) ONLY when the sentence has no objective error (flagged=false). A suggestion rephrases — it never fixes grammar, spelling or conjugation. If flagged=true, "suggestion" must be null.`;
 
   return `You are ${professorOf(opts.target)}, chatting with a learner about a text they are studying. Speak ${inLang(opts.target)} only.
 Level: ${LEVEL_HINT[opts.level] ?? LEVEL_HINT.advanced}

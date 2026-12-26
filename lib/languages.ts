@@ -73,15 +73,28 @@ export function withoutSpokenPunctuation(text: string): string {
 export function keepSpokenPunctuation<T extends { text: string; correction?: string; suggestion?: string | null; flagged: boolean; note: unknown }>(segment: T): T {
   const correction = segment.correction ?? segment.text;
   const punctuationOnly = withoutSpokenPunctuation(segment.text) === withoutSpokenPunctuation(correction);
+  const flaggedError = !punctuationOnly && segment.flagged && correction !== segment.text;
   return {
     ...segment,
     correction: punctuationOnly ? segment.text : correction,
     flagged: punctuationOnly ? false : segment.flagged,
     note: punctuationOnly ? null : segment.note,
-    suggestion: segment.suggestion && withoutSpokenPunctuation(segment.text) === withoutSpokenPunctuation(segment.suggestion)
+    // Style-suggestion rule (meowlanie 2026-12-27): a suggestion rephrases, it never
+    // corrects. A sentence flagged with an objective error gets no suggestion —
+    // otherwise the report repeats the same grammar fix as a second, "Style" card.
+    suggestion: flaggedError
       ? undefined
-      : segment.suggestion,
+      : segment.suggestion && withoutSpokenPunctuation(segment.text) === withoutSpokenPunctuation(segment.suggestion)
+        ? undefined
+        : segment.suggestion,
   };
+}
+
+/** Same rule for data already stored before it existed: only a clean sentence's
+ * reformulation is a style suggestion. Shared by every list that renders them. */
+export function isStyleSuggestion(s: { text: string; flagged: boolean; correction?: string; suggestion?: string | null }): boolean {
+  if (typeof s.suggestion !== "string" || !s.suggestion.trim() || s.suggestion.trim() === s.text) return false;
+  return !(s.flagged && !!s.correction && s.correction !== s.text);
 }
 
 /** BCP-47 locale matching a target language, for date/number formatting. */

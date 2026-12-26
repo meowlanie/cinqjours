@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeTurn, segmentsFromMessages, correctedTranscripts, learnerTranscripts, conversationStorageKey, type ChatMsg } from "@/lib/conversation";
+import { isStyleSuggestion } from "@/lib/languages";
 
 describe("normalizeTurn", () => {
   it("returns empty turn for unusable payloads", () => {
@@ -79,5 +80,42 @@ describe("conversation message helpers", () => {
 
   it("names the storage key per resource", () => {
     expect(conversationStorageKey("abc123")).toBe("cj-conversation-day5-abc123");
+  });
+});
+
+describe("style-suggestion rule", () => {
+  it("drops the suggestion on a flagged, grammatically corrected sentence", () => {
+    const turn = normalizeTurn({
+      reply: "Ok",
+      segments: [{
+        text: "Ça exige quand même la volonté.",
+        flagged: true,
+        note: { type: "grammar", label: "Grammaire", comment: "« exiger de la volonté »." },
+        correction: "Ça exige quand même de la volonté.",
+        suggestion: "Ça demande quand même de la volonté.",
+      }],
+    });
+    expect(turn.segments[0].flagged).toBe(true);
+    expect(turn.segments[0].suggestion).toBeUndefined();
+  });
+
+  it("keeps the suggestion when the sentence itself was clean", () => {
+    const turn = normalizeTurn({
+      reply: "Ok",
+      segments: [{
+        text: "Il conseille de prendre du recul et ne pas croire ce qui est dit.",
+        flagged: false,
+        note: null,
+        suggestion: "Il conseille de prendre du recul et de ne pas croire tout ce qu'on nous dit.",
+      }],
+    });
+    expect(turn.segments[0].suggestion).toBe("Il conseille de prendre du recul et de ne pas croire tout ce qu'on nous dit.");
+    expect(isStyleSuggestion(turn.segments[0])).toBe(true);
+  });
+
+  it("rejects duplicate or empty suggestions", () => {
+    expect(isStyleSuggestion({ text: "Pareil.", flagged: false, correction: "Pareil.", suggestion: "Pareil." })).toBe(false);
+    expect(isStyleSuggestion({ text: "Pareil.", flagged: false, correction: "Pareil.", suggestion: "  " })).toBe(false);
+    expect(isStyleSuggestion({ text: "Pareil.", flagged: true, correction: "Corrigé.", suggestion: "Autrement." })).toBe(false);
   });
 });

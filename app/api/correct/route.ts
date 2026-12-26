@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { aiChat, parseJson } from "@/lib/ai";
-import { professorOf, inLang, correctionCategoryLabel, apiMessage, keepSpokenPunctuation, punctuationRule, registerStyleRule, type CorrectionTask, type LangCode } from "@/lib/languages";
+import { professorOf, inLang, correctionCategoryLabel, apiMessage, keepSpokenPunctuation, isStyleSuggestion, punctuationRule, registerStyleRule, type CorrectionTask, type LangCode } from "@/lib/languages";
 import { limitAiCalls } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -69,7 +69,7 @@ Découpe le texte en phrases. Pour chaque phrase :
 - "correction" : la phrase corrigée (identique à "text" si aucune erreur objective).
 - "flagged" : true si la phrase contient au moins une erreur objective.
   - "note" : si flagged=true, un objet JSON {"type":"<grammaire/orthographe/conjugaison/accord/syntaxe/vocabulaire${source.trim() ? "/infidélité au texte source" : ""}>", "label":"<étiquette courte, en ${inLang(translation)}>", "comment":"<explication concise du point corrigé, en ${inLang(translation)}>"}. Sinon null.
-- "suggestion" : si la phrase est correcte mais maladroite, lourde ou peu naturelle, propose une reformulation plus fluide et naturelle. Sinon null.
+- "suggestion" : seulement si la phrase est correcte (flagged=false) mais maladroite, lourde ou peu naturelle — une reformulation plus fluide, jamais une correction. Sur une phrase signalée avec une faute : null.
 
 Réponds UNIQUEMENT en JSON : {"segments":[...]}`;
   }
@@ -115,7 +115,7 @@ Split the text into sentences. For each sentence:
 - "correction": the corrected sentence (identical to "text" if no objective error).
 - "flagged": true if the sentence contains at least one objective error.
   - "note": if flagged=true, an object {"type":"<grammar/spelling/conjugation/agreement/syntax/vocabulary${source.trim() ? "/faithfulness" : ""}>", "label":"<short label, in ${inLang(translation)}>", "comment":"<concise explanation of the correction, in ${inLang(translation)}>"}. Otherwise null.
-- "suggestion": if the sentence is correct but awkward, heavy or unnatural, propose a more fluent and natural reformulation. Otherwise null.
+- "suggestion": only when the sentence is correct (flagged=false) but awkward, heavy or unnatural — a more fluent rephrasing, never a correction. On a flagged sentence: null.
 
 Use these category labels in ${inLang(translation)}: grammar = "${labels.grammar}", spelling = "${labels.spelling}", conjugation = "${labels.conjugation}", agreement = "${labels.agreement}", syntax = "${labels.syntax}", vocabulary = "${labels.vocabulary}".
 
@@ -195,7 +195,7 @@ export async function POST(req: Request) {
           correction: typeof s.correction === "string" && s.correction.trim() ? s.correction.trim() : s.text.trim(),
           suggestion: typeof s.suggestion === "string" && s.suggestion.trim() ? s.suggestion.trim() : undefined,
         };
-        return task === "speaking" ? keepSpokenPunctuation(segment) : segment;
+        return task === "speaking" ? keepSpokenPunctuation(segment) : { ...segment, suggestion: isStyleSuggestion(segment) ? segment.suggestion : undefined };
       });
 
     return NextResponse.json({

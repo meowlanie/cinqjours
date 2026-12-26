@@ -11,14 +11,13 @@ import {
 import { extractYouTubeId, parseTrackContent, groupIntoSentences, parsePastedText } from "@/lib/transcript";
 import { putAudio, getAudio, deleteAudio, deleteAudioByPrefix } from "@/lib/journalStore";
 import {
-  writeLs, capEntries, cleanupDeadKeys,
+  writeLs, cleanupDeadKeys,
   readStorageFullFlag, clearStorageFullFlag, STORAGE_ERROR_EVENT,
-  DICT_CACHE_KEY, TRANS_CACHE_KEY,
 } from "@/lib/storage";
 import { useSettings, t, getLangCodes, getUiLocale } from "@/lib/settings";
 import { type Level } from "@/lib/languages";
-import { localeOf, typeLabels } from "@/lib/languages";
-import { openingTranslation, translationFor, translationSettled, type SentenceTranslation } from "@/lib/sentenceTranslation";
+import { localeOf, typeLabels, isStyleSuggestion } from "@/lib/languages";
+import { useTranscriptPopups, stripPunct, getSavedSentenceIndices, decorationClass } from "@/components/TranscriptPopups";
 import { dictProviderForTarget } from "@/lib/dictProviders";
 import { takeExtensionHandoff, type ExtensionMessage } from "@/lib/extensionHandoff";
 import { pinyin } from "pinyin-pro";
@@ -67,19 +66,6 @@ const FontImport = () => (
 /* ---------------------------------------------------------------
    DEMO FALLBACK DATA  (used only when the API can't be reached)
 --------------------------------------------------------------- */
-const STATIC_DICTIONARY = {
-  "négligeons": { base: "négliger", pos: "verbe", def: "Ne pas accorder assez d'attention à quelque chose.", example: "Ici : un sujet dont on ne s'occupe pas assez." },
-  "perturbent": { base: "perturber", pos: "verbe", def: "Troubler, déranger le fonctionnement normal.", example: "Les écrans perturbent la production de mélatonine." },
-  "mélatonine": { base: "la mélatonine", pos: "nom, f.", def: "Hormone qui régule le cycle du sommeil.", example: "Sa production est perturbée par la lumière bleue des écrans." },
-};
-
-const GENERIC_DEF = (word: string) => ({
-  base: word,
-  pos: "—",
-  translation: "",
-  def: t("v0", "Explication indisponible — réessayez."),
-  example: null,
-});
 
 const DAYS = [
   { id: 1, label: t("v1", "Résumé"), icon: FileText, verb: t("v2", "Résumer") },
@@ -122,53 +108,6 @@ function aiFailureMessage(res: Response, data?: { quotaExceeded?: boolean; fallb
 /* ---------------------------------------------------------------
    HELPERS
 --------------------------------------------------------------- */
-
-function stripPunct(token: string) {
-  return token.toLowerCase()
-    .replace(/^(d|l|n|m|t|s|j|c|qu)['\u2019]/, "")
-    .replace(/^[.,!?;:«»"'\u2019()]+/, "")
-    .replace(/[.,!?;:«»"'\u2019()]+$/, "");
-}
-
-// Strips punctuation without lowercasing — used where the original case must be kept
-// (e.g. German nouns are capitalized).
-function stripPunctKeepCase(token: string) {
-  return token
-    .replace(/^(d|l|n|m|t|s|j|c|qu)['\u2019]/, "")
-    .replace(/^[.,!?;:«»"'\u2019()]+/, "")
-    .replace(/[.,!?;:«»"'\u2019()]+$/, "");
-}
-
-// German nouns are capitalized; the dictionary model sometimes returns them lowercased,
-// so we restore the capital when the part-of-speech indicates a noun.
-function normalizeWordCase(base: string | undefined, pos: string | undefined, target: string): string {
-  if (!base || target !== "de") return base || "";
-  const p = (pos || "").toLowerCase();
-  if (p.includes("substantiv") || p.includes("nomen") || p.includes("noun")) {
-    return base.charAt(0).toUpperCase() + base.slice(1);
-  }
-  return base;
-}
-
-/** Find word indices (0-based, among non-whitespace tokens) that belong to any saved sentence. */
-function getSavedSentenceIndices(lineText: string, savedSentences: string[]): Set<number> {
-  const indices = new Set<number>();
-  const tokens = lineText.split(/\s+/).filter(Boolean);
-  for (const s of savedSentences) {
-    const sWords = s.split(/\s+/).filter(Boolean);
-    if (sWords.length < 2) continue;
-    for (let i = 0; i + sWords.length <= tokens.length; i++) {
-      let match = true;
-      for (let j = 0; j < sWords.length; j++) {
-        if (stripPunct(tokens[i + j]) !== stripPunct(sWords[j])) { match = false; break; }
-      }
-      if (match) {
-        for (let j = 0; j < sWords.length; j++) indices.add(i + j);
-      }
-    }
-  }
-  return indices;
-}
 
 interface Segment {
   text: string;
@@ -469,7 +408,7 @@ function CorrectedCopy({ result, onAddToCarnet, compact, hideNotes, savedCorrect
   const { segments } = result;
   const [view, setView] = useState<"annotated" | "corrected">("annotated");
   const flagged = segments.filter((s) => s.flagged && s.correction && s.correction !== s.text);
-  const suggested = segments.filter((s) => s.suggestion && s.suggestion !== s.text);
+  const suggested = segments.filter(isStyleSuggestion);
 
   return (
     <div className="cj-fade-in space-y-4">
@@ -1078,7 +1017,6 @@ interface SourceViewProps {
   transcript: { t: string; text: string }[];
   onTranscriptChange: (t: { t: string; text: string }[]) => void;
   importing: boolean;
-  importHint?: string | null;
   vocabCount: number;
   addVocab: (e: { word: string; def: string; context?: string; translation?: string; sourceId?: string; surface?: string; type?: "vocab" | "phrase" | "correction" }) => void;
   onImport: (url: string) => Promise<void>;
@@ -1101,21 +1039,6 @@ interface SourceViewProps {
 
 
 
-interface PopupEntry {
-  word: string;
-  base: string;
-  pos: string;
-  translation?: string;
-  def: string;
-  example: string | null;
-  context?: string;
-  note?: string;
-  x: number;
-  y: number;
-  loading?: boolean;
-  aiUnavailable?: boolean;
-}
-
 function segmentZhWords(text: string): { segment: string }[] {
   return Array.from(new Intl.Segmenter("zh", { granularity: "word" }).segment(text));
 }
@@ -1123,7 +1046,7 @@ function segmentZhWords(text: string): { segment: string }[] {
 function SourceView(props: SourceViewProps) {
   const {
     url, setUrl, videoId, setVideoId, transcript, onTranscriptChange,
-    importing, importHint, vocabCount, addVocab, onImport, onOpenExtensionGuide,
+    importing, vocabCount, addVocab, onImport, onOpenExtensionGuide,
     onPasteTranscript, notes, setNote, savedWords, savedSentences, removeVocabByWord,
     isTextSource, textModeVersion, onStartReadingMode, videoWidth, setVideoWidth,
   } = props;
@@ -1142,23 +1065,23 @@ function SourceView(props: SourceViewProps) {
     const t = setTimeout(() => setError(null), 4000);
     return () => clearTimeout(t);
   }, [error]);
-  const [popup, setPopup] = useState<PopupEntry | null>(null);
-  const [popupLoading, setPopupLoading] = useState(false);
-  const [sentencePopup, setSentencePopup] = useState<{ text: string; x: number; y: number } | null>(null);
-  const [sentenceTranslation, setSentenceTranslation] = useState<SentenceTranslation | null>(null);
-  const [selNoteEditing, setSelNoteEditing] = useState(false);
-  const [selNoteDraft, setSelNoteDraft] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState("");
-  const [noteDraft, setNoteDraft] = useState("");
-  const [noteEditing, setNoteEditing] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const dictCache = useRef<Record<string, Omit<PopupEntry, "word" | "x" | "y">>>(STATIC_DICTIONARY);
-  const transCache = useRef<Record<string, string>>({});
   const prevTextModeVersion = useRef(textModeVersion);
+
+  // One shared implementation of the transcript interaction: dictionary,
+  // phrase translation, note, carnet — same component the Day 5 voice
+  // transcript uses.
+  const notifyToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2200); };
+  const { onWordClick, handleMouseUp, popups } = useTranscriptPopups({
+    notes, setNote, addVocab, savedWords, savedSentences, removeVocabByWord,
+    sourceId: videoId, notify: notifyToast,
+    fullText: () => transcript.map((l) => l.text).join(" "),
+  });
 
   useEffect(() => {
     if (textModeVersion > prevTextModeVersion.current) {
@@ -1167,68 +1090,6 @@ function SourceView(props: SourceViewProps) {
     }
     prevTextModeVersion.current = textModeVersion;
   }, [textModeVersion]);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem("cj-dict-cache");
-      if (raw) {
-        const saved = JSON.parse(raw);
-        if (saved && typeof saved === "object") {
-          dictCache.current = { ...STATIC_DICTIONARY, ...saved };
-        }
-      }
-      const rawT = window.localStorage.getItem("cj-trans-cache");
-      if (rawT) {
-        const savedT = JSON.parse(rawT);
-        if (savedT && typeof savedT === "object") {
-          transCache.current = savedT;
-        }
-      }
-    } catch { /* ignore */ }
-  }, []);
-
-  const DICT_CACHE_MAX = 1500;
-  const TRANS_CACHE_MAX = 1000;
-  const persistDictCache = () => {
-    writeLs(DICT_CACHE_KEY, JSON.stringify(capEntries(dictCache.current, DICT_CACHE_MAX)));
-  };
-  const persistTransCache = () => {
-    writeLs(TRANS_CACHE_KEY, JSON.stringify(capEntries(transCache.current, TRANS_CACHE_MAX)));
-  };
-
-  useEffect(() => {
-    if (!sentencePopup) return;
-    const text = sentencePopup.text;
-    const opened = openingTranslation(text, transCache.current);
-    setSentenceTranslation(opened);
-    if (opened.status === "ready") return;
-    let cancelled = false;
-    fetch("/api/translate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sentence: text, source: getLangCodes().targetLang, target: getLangCodes().translationLang }),
-    })
-      .then(async (r) => {
-        if (r.status === 429) return null;
-        const data = await r.json().catch(() => null);
-        const tr = typeof data?.translation === "string" ? data.translation.trim() : "";
-        return tr || null;
-      })
-      .catch(() => null)
-      .then((tr) => {
-        if (cancelled) return;
-        if (tr) {
-          transCache.current[text] = tr;
-          persistTransCache();
-        }
-        setSentenceTranslation(translationSettled(text, tr));
-      });
-    return () => { cancelled = true; };
-  }, [sentencePopup]);
-
-  const sentenceTranslationView = sentencePopup
-    ? translationFor(sentenceTranslation, sentencePopup.text)
-    : null;
 
   const submitUrl = async () => {
     const id = extractYouTubeId(url);
@@ -1239,117 +1100,6 @@ function SourceView(props: SourceViewProps) {
     }
     setError(null);
     await onImport(url);
-  };
-
-  const handleMouseUp = () => {
-    const sel = window.getSelection();
-    const text = sel && sel.toString().trim();
-    if (text && text.length > 1) {
-      const targetLang = getLangCodes().targetLang;
-      const isMultiWord = targetLang === "zh"
-        ? Array.from(new Intl.Segmenter("zh", { granularity: "word" }).segment(text)).length > 1
-        : text.split(/\s+/).length > 1;
-      if (isMultiWord) {
-        const range = sel.getRangeAt(0);
-        const rect = range.getBoundingClientRect();
-        setSentencePopup({ text, x: rect.left + rect.width / 2, y: rect.top });
-        setSelNoteEditing(false);
-      } else {
-        setSentencePopup(null);
-      }
-    } else {
-      setSentencePopup(null);
-    }
-  };
-
-  const lookupWord = async (word: string, sentence: string, pos: { x: number; y: number }) => {
-    const clean = word.replace(/^[.,!?;:«»"'()…]+/, "").replace(/[.,!?;:«»"'()…]+$/, "");
-    const target = getLangCodes().targetLang;
-    const withCase = (e: Partial<PopupEntry>): PopupEntry => ({ ...e, base: normalizeWordCase(e.base, e.pos, target) } as unknown as PopupEntry);
-    const key = stripPunct(clean);
-    const note = notes[key.toLowerCase()] ?? undefined;
-    const cached = dictCache.current[key];
-    if (cached) {
-      setPopup({ ...withCase(cached), word: clean, x: pos.x, y: pos.y, context: sentence, note });
-    } else {
-      setPopupLoading(true);
-      setPopup({ ...withCase(GENERIC_DEF(clean)), word: clean, x: pos.x, y: pos.y, loading: true, context: sentence, note });
-      try {
-        const res = await fetch("/api/dictionary", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ word: stripPunctKeepCase(clean), sentence, target, translation: getLangCodes().translationLang, ui: getUiLocale() }),
-        });
-        if (res.status === 429) {
-          setPopup({ ...withCase({ base: clean, pos: "—", translation: "", def: t("v0", "Explication indisponible — réessayez."), example: null }), word: clean, x: pos.x, y: pos.y, loading: false, context: sentence, note, aiUnavailable: true });
-        } else if (res.ok) {
-          const data = await res.json();
-          const norm = withCase(data);
-          dictCache.current[key] = norm;
-          persistDictCache();
-          setPopup({ ...norm, word: clean, x: pos.x, y: pos.y, loading: false, context: sentence, note });
-        } else {
-          setPopup({ ...withCase(GENERIC_DEF(clean)), word: clean, x: pos.x, y: pos.y, loading: false, context: sentence, note });
-        }
-      } catch {
-        setPopup({ ...withCase({ base: clean, pos: "—", translation: "", def: t("v0", "Explication indisponible — réessayez."), example: null }), word: clean, x: pos.x, y: pos.y, loading: false, context: sentence, note, aiUnavailable: true });
-      } finally {
-        setPopupLoading(false);
-      }
-    }
-  };
-
-  const onWordClick = (e: React.MouseEvent, token: string, sentence: string) => {
-    const rect = (e.target as HTMLElement).getBoundingClientRect();
-    const popupW = 288;
-    const popupH = 420;
-    const vw = document.documentElement.clientWidth;
-    const x = Math.max(8, Math.min(rect.left, vw - popupW - 16));
-    let y = rect.bottom + 8;
-    if (y + popupH > window.innerHeight) y = Math.max(8, rect.top - popupH);
-    setSentencePopup(null);
-    setNoteEditing(false);
-    lookupWord(token, sentence, { x, y });
-  };
-
-  const saveSentenceToCarnet = () => {
-    if (!sentencePopup) return;
-    const sel = sentencePopup.text.trim();
-    const fullText = transcript.map((l) => l.text).join(" ");
-    const sentences = fullText.split(/(?<=[.!?])\s+/);
-    const found = sentences.find((s) => s.toLowerCase().includes(sel.toLowerCase()));
-    const context = found ? found.trim() : sentencePopup.text;
-    const savedTranslation = sentenceTranslationView?.status === "ready" ? sentenceTranslationView.translation : "";
-    addVocab({ word: sentencePopup.text, def: savedTranslation || t("v20", "Traduction indisponible — réessayez."), translation: savedTranslation, context, sourceId: videoId ?? undefined, type: "phrase" });
-    setToast(`« ${sentencePopup.text.slice(0, 40)}${sentencePopup.text.length > 40 ? "…" : ""} » ${t("v147","ajouté au carnet")}`);
-    setTimeout(() => setToast(null), 2200);
-  };
-
-  const saveSentenceNote = () => {
-    if (!sentencePopup) return;
-    const note = selNoteDraft.trim();
-    setNote(sentencePopup.text, note);
-    setSelNoteEditing(false);
-    setToast(note ? t("v22", "Note enregistrée") : t("v23", "Note supprimée"));
-    setTimeout(() => setToast(null), 2200);
-  };
-
-  const savePopupWord = () => {
-    if (!popup) return;
-    const target = getLangCodes().targetLang;
-    const word = stripPunctKeepCase(normalizeWordCase(popup.base || popup.word, popup.pos, target));
-    const surface = stripPunctKeepCase(popup.word);
-    addVocab({ word, surface, def: popup.aiUnavailable ? t("v0", "Explication indisponible — réessayez.") : popup.def, translation: popup.translation || "", context: popup.context, sourceId: videoId ?? undefined, type: "vocab" });
-    setToast(`« ${word} » ${t("v147","ajouté au carnet")}`);
-    setTimeout(() => setToast(null), 2200);
-  };
-
-  const saveNote = () => {
-    if (!popup) return;
-    const note = noteDraft.trim();
-    setNote(popup.word, note);
-    setPopup({ ...popup, note: note || undefined });
-    setNoteEditing(false);
   };
 
   const enterEditMode = () => {
@@ -1421,12 +1171,6 @@ function SourceView(props: SourceViewProps) {
           <FileText size={14} />  {t("v26", "Lire un texte")}
         </button>
       </div>
-
-      {importHint && (
-        <p role="status" className="rounded-lg border border-[#B5432E44] bg-[#B5432E14] px-3 py-2 text-xs text-[#B5432E]">
-          {importHint}
-        </p>
-      )}
 
       <div className={videoWidth >= 100 ? "" : "flex items-start gap-4"}>
         <div
@@ -1538,11 +1282,7 @@ function SourceView(props: SourceViewProps) {
                         const hasNote = notes[stripPunct(segment)];
                         const inSavedSentence = savedIdx.has(idx);
                         const inNotedSentence = notedIdx.has(idx);
-                        let cls = "";
-                        if (isSavedWord) cls = "bg-[#B08D5755]";
-                        else if (hasNote) cls = "bg-[#4A90D955]";
-                        else if (inSavedSentence) cls = "bg-[#B08D5733]";
-                        else if (inNotedSentence) cls = "bg-[#4A90D933]";
+                        const cls = decorationClass({ isSavedWord, hasNote, inSavedSentence, inNotedSentence });
                         return (
                           <span key={j} className="inline-flex flex-col items-center">
                             {showPinyin && (
@@ -1575,11 +1315,7 @@ function SourceView(props: SourceViewProps) {
                         const hasNote = notes[stripPunct(token)];
                         const inSavedSentence = savedIdx.has(idx);
                         const inNotedSentence = notedIdx.has(idx);
-                        let cls = "";
-                        if (isSavedWord) cls = "bg-[#B08D5755]";
-                        else if (hasNote) cls = "bg-[#4A90D955]";
-                        else if (inSavedSentence) cls = "bg-[#B08D5733]";
-                        else if (inNotedSentence) cls = "bg-[#4A90D933]";
+                        const cls = decorationClass({ isSavedWord, hasNote, inSavedSentence, inNotedSentence });
                         return (
                           <span
                             key={j}
@@ -1633,173 +1369,15 @@ function SourceView(props: SourceViewProps) {
           </div>
         )}
 
-        {sentencePopup && (
-          <div
-            style={{
-              left: Math.max(8, Math.min(sentencePopup.x - 160, document.documentElement.clientWidth - 336)),
-              top: Math.max(8, Math.min(sentencePopup.y - 8, window.innerHeight - 300)),
-              backgroundColor: "var(--primary-text)",
-            }}
-            className="fixed z-30 w-80 overflow-y-auto overflow-x-hidden rounded-lg border border-[var(--border)] p-4 text-[var(--text)] shadow-2xl cj-fade-in"
-          >
-            <div className="mb-1 flex items-start justify-between gap-2">
-              <p className="cj-display text-[15px] leading-snug">{sentencePopup.text}</p>
-              <button onClick={() => setSentencePopup(null)} className="shrink-0 text-[var(--placeholder)] hover:text-[var(--text)]">
-                <X size={15} />
-              </button>
-            </div>
-            <p className="mt-2 text-xs italic text-[var(--text-muted)]">
-              {sentenceTranslationView?.status === "ready" ? (
-                <>{t("v44", "Traduction :")} <span className="text-[#B08D57]">{sentenceTranslationView.translation}</span></>
-              ) : sentenceTranslationView?.status === "unavailable" ? (
-                <span className="not-italic text-sm text-[#4a453f]">{t("v20", "Traduction indisponible — réessayez.")}</span>
-              ) : (
-                <span className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" />  {t("v43", "Traduction en cours…")}</span>
-              )}
-            </p>
-
-            <div className="mt-3 border-t border-[var(--border)] pt-2">
-              {selNoteEditing ? (
-                <div>
-                  <textarea
-                    autoFocus
-                    value={selNoteDraft}
-                    onChange={(e) => setSelNoteDraft(e.target.value)}
-                    rows={2}
-                    placeholder={t("v45", "Votre note personnelle…")}
-                    className="w-full rounded border border-[#B08D5733] bg-[var(--paper)] p-2 text-xs text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[#B08D57]"
-                  />
-                  <div className="mt-1 flex justify-end gap-2">
-                    <button onClick={() => setSelNoteEditing(false)} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]">{t("v215", "Annuler")}</button>
-                    <button onClick={saveSentenceNote} className="text-xs font-medium text-[#7a5f30] hover:text-[var(--text)]">{t("v46", "Enregistrer")}</button>
-                  </div>
-                </div>
-              ) : notes[sentencePopup.text.toLowerCase()] ? (
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs italic leading-relaxed text-[#7a5f30]">{notes[sentencePopup.text.toLowerCase()]}</p>
-                  <button
-                    onClick={() => { setSelNoteDraft(notes[sentencePopup.text.toLowerCase()] || ""); setSelNoteEditing(true); }}
-                    className="shrink-0 text-[11px] text-[#B08D57] hover:text-[#7a5f30]"
-                  >
-                    {t("v201", "Modifier")}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => { setSelNoteDraft(""); setSelNoteEditing(true); }}
-                  className="flex items-center gap-1 text-[11px] text-[#B08D57] hover:text-[#7a5f30]"
-                >
-                  <PenLine size={11} />  {t("v47", "Ajouter une note")}
-                </button>
-              )}
-            </div>
-
-            <button
-              onClick={savedSentences.includes(sentencePopup.text.toLowerCase())
-                ? () => removeVocabByWord(sentencePopup.text.toLowerCase())
-                : saveSentenceToCarnet}
-              className="mt-3 flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] hover:bg-[#B08D5728]"
-            >
-              {savedSentences.includes(sentencePopup.text.toLowerCase()) ? (
-                <><Check size={13} />  {t("v48", "Ajouté au carnet")}</>
-              ) : (
-                <><Plus size={13} />  {t("v18", "Ajouter au carnet")}</>
-              )}
-            </button>
-          </div>
-        )}
-
-        {popup && (
-          <div
-            style={{
-              left: Math.max(8, Math.min(popup.x ?? 200, document.documentElement.clientWidth - 296)),
-              top: Math.max(8, Math.min(popup.y ?? 0, window.innerHeight - 440)),
-              backgroundColor: "var(--primary-text)",
-            }}
-            className="fixed z-20 max-h-[80vh] w-72 overflow-y-auto overflow-x-hidden rounded-lg border border-[var(--border)] p-4 text-[var(--text)] shadow-2xl cj-fade-in"
-          >
-            <div className="mb-1 flex items-start justify-between gap-2">
-              <div>
-                <p className="cj-display text-lg">{stripPunctKeepCase(normalizeWordCase(popup.base || popup.word, popup.pos, getLangCodes().targetLang))}</p>
-                {popup.pos && popup.pos !== "—" && (
-                  <p className="cj-mono text-[10px] uppercase tracking-wide text-[#B08D57]">{popup.pos}</p>
-                )}
-              </div>
-              <button onClick={() => setPopup(null)} className="text-[var(--placeholder)] hover:text-[var(--text)]">
-                <X size={15} />
-              </button>
-            </div>
-            {popupLoading ? (
-              <p className="mt-2 flex items-center gap-2 text-sm text-[#4a453f]">
-                <Loader2 size={14} className="animate-spin" />  {t("v49", "Analyse en cours…")}
-              </p>
-            ) : (
-              <>
-                {popup.translation && <p className="mt-2 text-sm font-medium text-[#B08D57]">{popup.translation}</p>}
-                <p className="mt-1 text-sm text-[#4a453f]">{popup.def}</p>
-                {popup.example && <p className="mt-1.5 text-xs italic text-[var(--text-muted)]">{popup.example}</p>}
-              </>
-            )}
-
-            <div className="mt-3 border-t border-[var(--border)] pt-2">
-              {noteEditing ? (
-                <div>
-                  <textarea
-                    autoFocus
-                    value={noteDraft}
-                    onChange={(e) => setNoteDraft(e.target.value)}
-                    rows={2}
-                    placeholder={t("v45", "Votre note personnelle…")}
-                    className="w-full rounded border border-[#B08D5733] bg-[var(--paper)] p-2 text-xs text-[var(--text)] focus:outline-none focus:ring-1 focus:ring-[#B08D57]"
-                  />
-                  <div className="mt-1 flex justify-end gap-2">
-                    <button onClick={() => setNoteEditing(false)} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]">{t("v215", "Annuler")}</button>
-                    <button onClick={saveNote} className="text-xs font-medium text-[#7a5f30] hover:text-[var(--text)]">{t("v46", "Enregistrer")}</button>
-                  </div>
-                </div>
-              ) : popup.note ? (
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs italic leading-relaxed text-[#7a5f30]">{popup.note}</p>
-                  <button
-                    onClick={() => { setNoteDraft(popup.note || ""); setNoteEditing(true); }}
-                    className="shrink-0 text-[11px] text-[#B08D57] hover:text-[#7a5f30]"
-                  >
-                    {t("v201", "Modifier")}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => { setNoteDraft(""); setNoteEditing(true); }}
-                  className="flex items-center gap-1 text-[11px] text-[#B08D57] hover:text-[#7a5f30]"
-                >
-                  <PenLine size={11} />  {t("v47", "Ajouter une note")}
-                </button>
-              )}
-            </div>
-
-            <button
-              onClick={savedWords.has(stripPunct(popup.base || popup.word))
-                ? () => removeVocabByWord(stripPunct(popup.base || popup.word))
-                : savePopupWord}
-              disabled={popupLoading && !savedWords.has(stripPunct(popup.base || popup.word))}
-              className="mt-3 flex items-center gap-1.5 rounded-full border border-[#B08D5744] bg-[#B08D5714] px-3 py-1.5 text-xs font-medium text-[#7a5f30] hover:bg-[#B08D5728] disabled:opacity-50"
-            >
-              {savedWords.has(stripPunct(popup.base || popup.word)) ? (
-                <><Check size={13} />  {t("v48", "Ajouté au carnet")}</>
-              ) : (
-                <><Plus size={13} />  {t("v18", "Ajouter au carnet")}</>
-              )}
-            </button>
-          </div>
-        )}
+        {popups}
 
         {toast && (
-          <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-[#5C7A5A] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">
+          <div role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#5C7A5A] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">
             {toast}
           </div>
         )}
         {error && (
-          <div className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-[#B5432E] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">
+          <div role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#B5432E] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">
             {error}
           </div>
         )}
@@ -4478,7 +4056,7 @@ export function CinqJoursApp(props: {
   useEffect(() => { frdicConnectedRef.current = frdicConnected; }, [frdicConnected]);
 
   const [toast, setToast] = useState<string | null>(null);
-  const [importHint, setImportHint] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
   // Paste-link and one-click extension imports can race; only the newest run
   // is allowed to write transcript/video state.
   const importRun = useRef(0);
@@ -4487,6 +4065,11 @@ export function CinqJoursApp(props: {
     const t = setTimeout(() => setToast(null), 2500);
     return () => clearTimeout(t);
   }, [toast]);
+  useEffect(() => {
+    if (!errorToast) return;
+    const t = setTimeout(() => setErrorToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [errorToast]);
 
   // One-time migration: older builds stored day state under global keys.
   // Attach them to the last-active resource (legacy keys had no resource id,
@@ -4876,7 +4459,7 @@ export function CinqJoursApp(props: {
     setImporting(true);
     setTranscript([]);
     setVideoTitle(null);
-    setImportHint(null);
+    setErrorToast(null);
     try {
       const clientTitleP = fetchTitleClient(sourceUrl);
 
@@ -4940,12 +4523,12 @@ export function CinqJoursApp(props: {
       } else if (serverBlocked) {
         // The server could not read this video; the browser extension is the
         // next thing to try, whether or not it is already installed.
-        setImportHint(t("v298", "Cette vidéo n'a pas pu être importée depuis le serveur. Réessayez avec l'extension Cinq jours."));
+        setErrorToast(t("v298", "Cette vidéo n'a pas pu être importée depuis le serveur. Réessayez avec l'extension Cinq jours."));
       } else if (importError) {
         // Server errors are French-only; show a localized generic message and
         // keep the raw reason in the console.
         console.warn("[cjq] import error", importError);
-        setToast(t("v304", "Impossible d'importer la transcription depuis YouTube."));
+        setErrorToast(t("v304", "Impossible d'importer la transcription depuis YouTube."));
       }
 
       if (vid) {
@@ -5035,7 +4618,7 @@ export function CinqJoursApp(props: {
         }
         lastExtImport.current = { videoId: d.videoId, at: Date.now() };
         importRun.current += 1;
-        setImportHint(null);
+        setErrorToast(null);
         setImporting(false);
         setTranscript(lines);
         setVideoId(d.videoId);
@@ -5065,7 +4648,7 @@ export function CinqJoursApp(props: {
         // extension data unreadable; silently ignore
       }
     },
-    [setResources, setTranscript, setVideoId, setVideoTitle, setSourceType, setView, setImportHint, setImporting]
+    [setResources, setTranscript, setVideoId, setVideoTitle, setSourceType, setView, setErrorToast, setImporting]
   );
 
   useEffect(() => {
@@ -5263,7 +4846,6 @@ export function CinqJoursApp(props: {
               transcript={transcript}
               onTranscriptChange={onTranscriptChange}
               importing={importing}
-              importHint={importHint}
               vocabCount={carnetSidebarCount}
               addVocab={addVocab}
               onImport={handleImport}
@@ -5316,6 +4898,10 @@ export function CinqJoursApp(props: {
                 level={level}
                 addVocab={addVocab}
                 savedWords={savedWords}
+                savedSentences={savedSentences}
+                savedCorrections={savedCorrections}
+                notes={notes}
+                setNote={setNote}
                 removeVocabByWord={removeVocabByWord}
               />
             </div>
@@ -5374,6 +4960,11 @@ export function CinqJoursApp(props: {
       {toast && (
         <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#5C7A5A] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">
           {toast}
+        </div>
+      )}
+      {errorToast && (
+        <div role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#B5432E] px-4 py-1.5 text-xs font-medium text-white shadow-lg cj-fade-in">
+          {errorToast}
         </div>
       )}
     </div>

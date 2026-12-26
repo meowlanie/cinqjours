@@ -83,7 +83,7 @@ Découpe la transcription en phrases. Pour chaque phrase :
 - "correction" : la phrase corrigée (identique à "text" si aucune erreur objective).
 - "flagged" : true si la phrase contient au moins une erreur objective.
 - "note" : si flagged=true, un objet JSON {"type":"<grammaire/orthographe/conjugaison/accord/syntaxe/vocabulaire${fidelity ? "/infidélité au texte source" : ""}>", "label":"<étiquette courte, en ${inLang(translation)}>", "comment":"<explication concise du point corrigé, en ${inLang(translation)}>"}. Sinon null.
-- "suggestion" : si la phrase est correcte mais maladroite, lourde ou peu naturelle, propose une reformulation plus fluide et naturelle. Sinon null.
+- "suggestion" : seulement si la phrase est correcte (flagged=false) mais maladroite, lourde ou peu naturelle — une reformulation plus fluide, jamais une correction. Sur une phrase signalée avec une faute : null.
 
 Réponds UNIQUEMENT en JSON : {"segments":[...]}`;
 
